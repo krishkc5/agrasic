@@ -164,6 +164,9 @@ stage "20. CHIP TOP, TIA a1 (firmware + digital + behavioural AFE into a tetrapo
 stage "21. CHIP TOP, TIA a2 (firmware rebuilt with gain code 1; same checks at 38.41 kohm)" \
   asic_top_a2.sh "^=== TIA|  N=|  codes:|^ok  :|^FAIL|TB_ASIC_TOP" 18 "TB_ASIC_TOP: PASS"
 
+stage_lint "22. CHIP TOP LINT (digital + behavioural AFE; stage 1 lints the synthesis target, which has no analog)" \
+  lint_asic_top.sh "=== asic top lint done ==="
+
 _hdr "SUMMARY"
 TOTAL=$((PASSED + ${#FAILED[@]}))
 if [ ${#FAILED[@]} -eq 0 ]; then

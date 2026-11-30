@@ -105,7 +105,7 @@ synthesise or run STA on `agriasic_asic_top`.
 ## Checking the model
 
 ```bash
-bash tb/rv32i_regression/lint_asic_top.sh    # chip top: digital + AFE
+bash tb/rv32i_regression/lint_asic_top.sh    # chip top: digital + AFE (verify_all stage 22)
 bash tb/rv32i_regression/lint_top.sh         # digital synthesis target, unchanged
 ```
 

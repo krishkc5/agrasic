@@ -42,10 +42,10 @@ run overwrites it.
 bash tb/rv32i_regression/verify_all.sh
 ```
 
-Sixteen stages, roughly ten minutes. The last line is the one that matters:
+Nineteen stages. The last line is the one that matters:
 
 ```
-VERIFY_ALL_PASS -- 16/16 stages passed all gates
+VERIFY_ALL_PASS -- 19/19 stages passed all gates
 ```
 
 Anything other than `VERIFY_ALL_PASS` is a failure, and the script exits
@@ -89,6 +89,7 @@ bash tb/rv32i_regression/e2e.sh
 | 16 | `abort_wake.sh` | Abort must wake firmware out of `wfi` | `ABORT_WAKE_PASS` |
 | 17 | `boot_rom_e2e.sh` | **Power-up end to end, golden ROM boot: one reset → empty IMEM → sweep → park** | `ROM_BOOT_E2E_PASS` |
 | 18 | `boot_flash_e2e.sh` | **Power-up end to end, SPI flash boot: one reset → empty IMEM → sweep → park** | `FLASH_BOOT_E2E_PASS` |
+| 19 | `boot_copy.sh` | Golden ROM copy on its own: every IMEM write checked with refused bus grants, against the gate table and a synchronous ROM model | `BOOT_COPY_ALL_PASS` |
 
 `e2e.sh` is the one to run if you only run one — it exercises the real firmware
 against the real engine through the real bus. It preloads IMEM, though, so it

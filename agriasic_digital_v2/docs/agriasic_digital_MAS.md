@@ -1740,8 +1740,19 @@ always_comb unique case (word_addr)
 endcase
 ```
 
-Combinational, no clock, no reset: the copier registers the data on its way
-into the SRAM.
+Combinational, no clock, no reset. The copier (`agriasic_spi_boot`, state
+`S_ROM`) captures each word into `word_q` and writes it to IMEM from there the
+next cycle, at `off_q-4`, exactly as the flash path does. So the ROM read and
+the IMEM write are in different cycles. Reading the next word overlaps writing
+the last, so the copy still runs at one word per cycle. Before 2026-11-30 the
+table's output went straight to the bus. That made `off_q → ROM → bus → IMEM
+write register` a single-cycle path, about 6.1 ns of the 6.25 ns cycle at the
+slow corner in P&R.
+
+The copier's `ROM_READ_LATENCY` parameter lets a synchronous ROM macro replace
+the table: set it to 1 and the copier holds each address until the macro's
+registered output is valid, one word every two cycles. `tb/rv32i_regression/boot_copy.sh`
+checks both settings, with the bus refusing grants.
 
 | | |
 |---|---|

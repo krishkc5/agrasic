@@ -25,9 +25,23 @@
 // ROM shadow-load (boot_sel_i = 0):
 //   No power-up wait (the ROM is gates, not a part that has to come up) and
 //   no CRC (a constant table cannot be corrupt in the way a flash read can).
-//   USED_WORDS words are copied through the bus, one per grant, so the copy
-//   costs roughly 2 cycles per word -- about 300 cycles for the current
-//   image, against ~65,000 for the same image over SPI.
+//   Each ROM word is captured into word_q, then written to IMEM from word_q
+//   the next cycle at off_q-4 -- the same register and address the flash
+//   path writes from. The ROM's output therefore never reaches the bus in the
+//   cycle it is read: the ROM read ends at word_q and the IMEM write starts
+//   there. (It used to go straight through, off_q -> ROM -> bus -> IMEM write
+//   register in one cycle, which was one of the tightest paths in P&R.)
+//   Reading the next word overlaps writing the last one, so the copy still
+//   runs at one word per cycle after a one-cycle fill: about 150 cycles for
+//   the current image, against ~65,000 for the same image over SPI.
+//
+//   ROM_READ_LATENCY says when rom_data_i is valid after rom_addr_o changes:
+//     0  the agriasic_boot_rom gate table (combinational, the default)
+//     1  a synchronous ROM macro: address registered on the clock edge, data
+//        valid the next cycle. The macro must read rom_addr_o every cycle
+//        (chip enable held on during the copy). The copier holds the address
+//        until the word is captured, so a stall cannot lose a word; the copy
+//        then runs at one word every two cycles.
 //
 // Flash boot (boot_sel_i = 1):
 //   1. Wait BOOT_DELAY_CYCLES after reset so the flash is out of power-up.
@@ -77,14 +91,17 @@ module agriasic_spi_boot #(
   parameter int unsigned BOOT_DELAY_CYCLES = 800_000,  // ~5 ms at 160 MHz (flash tVSL)
   parameter logic [7:0]  BOOT_CLK_DIV      = 8'd7,
   parameter bit          IMEM_PRELOADED    = 1'b0,
-  parameter int unsigned ROM_USED_WORDS    = 148       // golden image size, see agriasic_boot_rom
+  parameter int unsigned ROM_USED_WORDS    = 148,      // golden image size, see agriasic_boot_rom
+  parameter int unsigned ROM_READ_LATENCY  = 0         // 0: gate table, 1: synchronous ROM macro
 ) (
   input  logic        clk,
   input  logic        rst_n,
 
   input  logic        boot_sel_i,      // strap: 0 = golden ROM, 1 = SPI flash
 
-  // Golden boot ROM (combinational constant table, agriasic_boot_rom).
+  // Golden boot ROM (agriasic_boot_rom, a combinational constant table, or a
+  // synchronous macro -- see ROM_READ_LATENCY). rom_data_i is registered into
+  // word_q here before it goes anywhere else.
   output logic [31:0] rom_addr_o,
   input  logic [31:0] rom_data_i,
 
@@ -229,8 +246,9 @@ module agriasic_spi_boot #(
   logic [31:0] hdr_q [4];                    // magic, length, version, crc
   logic [31:0] hdr_d [4];
   logic [31:0] length_q;                     // payload bytes
-  logic [31:0] off_q;                        // payload bytes received
-  logic [31:0] word_q;                       // assembling word (little-endian)
+  logic [31:0] off_q;                        // payload bytes received / ROM bytes read
+  logic [31:0] word_q;                       // assembling word (little-endian), or the ROM word
+  logic        rom_full_q;                   // S_ROM: word_q holds the ROM word for off_q-4
   logic [31:0] crc_q;
   logic        fw_valid_q;
   logic        bus_err_q;                   // sticky: any write returned err
@@ -246,6 +264,37 @@ module agriasic_spi_boot #(
 
   wire in_boot = (state_q != S_DONE) && (state_q != S_FAIL) && (state_q != S_SKIP);
   assign boot_owns = in_boot;
+
+  // --------------------------------------------------------------------------
+  // ROM copy pipeline: read into word_q, write from word_q
+  // --------------------------------------------------------------------------
+  // rom_addr_o is off_q, the next word to read. A capture loads the ROM word
+  // into word_q and advances off_q, so a full word_q always belongs at
+  // off_q-4. word_q is written while the next word is read; a capture needs
+  // word_q empty or emptying this cycle (its write granted), so a bus stall
+  // holds both the word and the read address.
+  localparam logic [31:0] RomEnd = 32'(ROM_USED_WORDS * 4);
+
+  logic rom_data_ok;     // rom_data_i is the word at off_q
+  wire  rom_write_done = (state_q == S_ROM) && rom_full_q && bus_gnt_i;
+  wire  rom_capture    = (state_q == S_ROM) && rom_data_ok && (off_q != RomEnd) &&
+                         (!rom_full_q || bus_gnt_i);
+
+  if (ROM_READ_LATENCY == 0) begin : g_rom_comb
+    // Gate table: the word follows the address in the same cycle.
+    assign rom_data_ok = 1'b1;
+  end else begin : g_rom_sync
+    // Synchronous macro: count the cycles off_q has been steady; the word is
+    // valid once it has been presented for ROM_READ_LATENCY clock edges.
+    localparam int unsigned AgeW = $clog2(ROM_READ_LATENCY + 1);
+    logic [AgeW-1:0] rom_age_q;
+    always_ff @(posedge clk or negedge rst_n) begin
+      if (!rst_n)                                          rom_age_q <= '0;
+      else if (state_q != S_ROM || rom_capture)            rom_age_q <= '0;
+      else if (rom_age_q != AgeW'(ROM_READ_LATENCY))       rom_age_q <= rom_age_q + 1'b1;
+    end
+    assign rom_data_ok = (rom_age_q == AgeW'(ROM_READ_LATENCY));
+  end
 
   // Command bytes: READ + 24-bit address 0
   function automatic logic [7:0] cmd_byte(input logic [4:0] idx);
@@ -280,14 +329,14 @@ module agriasic_spi_boot #(
         end
       end
 
-      // Golden ROM -> IMEM, one word per bus grant. rom_addr_o is off_q, so
-      // the ROM word and the IMEM address are the same by construction and a
-      // copy cannot skew.
+      // Golden ROM -> word_q -> IMEM (see "ROM copy pipeline" above). The
+      // request comes from a register, and word_q always belongs at off_q-4,
+      // so the word and its IMEM address cannot skew. Done when the last
+      // word's write is granted: off_q has reached the end, so nothing more
+      // will be read.
       S_ROM: begin
-        bus_req_o = 1'b1;
-        if (bus_gnt_i) begin
-          if (off_q + 32'd4 >= 32'(ROM_USED_WORDS * 4)) state_d = S_VERIFY;
-        end
+        bus_req_o = rom_full_q;
+        if (rom_write_done && off_q == RomEnd) state_d = S_VERIFY;
       end
 
       S_CMD: begin
@@ -367,6 +416,7 @@ module agriasic_spi_boot #(
       length_q   <= '0;
       off_q      <= '0;
       word_q     <= '0;
+      rom_full_q <= 1'b0;
       crc_q      <= 32'hFFFF_FFFF;
       fw_valid_q <= 1'b0;
       bus_err_q  <= 1'b0;
@@ -397,6 +447,13 @@ module agriasic_spi_boot #(
       if (ctrl_boot_rom_i)      force_rom_q <= 1'b1;
       else if (state_q == S_DONE || state_q == S_FAIL) force_rom_q <= 1'b0;
 
+      // ROM copy: word_q fills on a capture and empties on a granted write;
+      // both can happen in the same cycle (read the next word while the
+      // last one is written). Empty outside S_ROM, so a re-run starts clean.
+      if (state_q != S_ROM)  rom_full_q <= 1'b0;
+      else if (rom_capture)  rom_full_q <= 1'b1;
+      else if (rom_write_done) rom_full_q <= 1'b0;
+
       // Record which source this boot used, for BOOT_STATUS.
       if (state_q == S_DELAY && state_d == S_ROM)      source_q <= 2'd1;
       else if (state_q == S_DELAY && state_d == S_CMD) source_q <= 2'd2;
@@ -422,7 +479,10 @@ module agriasic_spi_boot #(
           off_q    <= '0;
         end
         S_ROM: begin
-          if (bus_gnt_i) off_q <= off_q + 32'd4;
+          if (rom_capture) begin
+            word_q <= rom_data_i;
+            off_q  <= off_q + 32'd4;
+          end
         end
         S_DATA: begin
           if (eng_done) begin
@@ -452,13 +512,14 @@ module agriasic_spi_boot #(
   wire boot_from_flash = (strap_q || force_flash_q) && !force_rom_q;
   wire from_rom_q      = (source_q == 2'd1);
 
-  // Bus write. The flash path assembles a word from four received bytes and
-  // writes it at off_q-4 (off_q has already advanced); the ROM path writes
-  // the word at off_q directly and advances on the grant.
+  // Bus write, the same for both sources: word_q at off_q-4. The flash path
+  // assembles word_q from four received bytes; the ROM path captures it from
+  // the ROM. Either way off_q has already advanced past the word, and nothing
+  // combinational from the ROM reaches the bus.
   assign bus_we_o    = 1'b1;
   assign bus_be_o    = 4'b1111;
-  assign bus_addr_o  = (state_q == S_ROM) ? off_q       : (off_q - 32'd4);
-  assign bus_wdata_o = (state_q == S_ROM) ? rom_data_i  : word_q;
+  assign bus_addr_o  = off_q - 32'd4;
+  assign bus_wdata_o = word_q;
 
   assign fw_valid_o  = fw_valid_q;
   assign boot_fail_o = (state_q == S_FAIL);

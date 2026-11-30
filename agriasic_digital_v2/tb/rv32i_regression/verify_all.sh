@@ -155,6 +155,9 @@ stage "17. POWER-UP END TO END, GOLDEN ROM BOOT (one reset: ROM -> empty IMEM ->
 stage "18. POWER-UP END TO END, SPI FLASH BOOT (one reset: flash -> empty IMEM -> sweep -> park)" \
   boot_flash_e2e.sh "^\[TB\] (BOOT|RUN|PARK):|FLASH_BOOT_E2E_" 8 "FLASH_BOOT_E2E_PASS"
 
+stage "19. BOOT ROM COPY UNIT TEST (registered ROM word, refused grants, gate table and synchronous ROM)" \
+  boot_copy.sh "^\[TB\] [AB] |BOOT_COPY_" 8 "BOOT_COPY_ALL_PASS"
+
 _hdr "SUMMARY"
 TOTAL=$((PASSED + ${#FAILED[@]}))
 if [ ${#FAILED[@]} -eq 0 ]; then

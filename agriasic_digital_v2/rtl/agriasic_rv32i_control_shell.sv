@@ -605,7 +605,9 @@ module agriasic_rv32i_control_shell #(
   // --------------------------------------------------------------------------
   // Golden image, synthesized as a constant table (generated from
   // fw/golden/agriasic_fw_golden.hex by fw/gen_boot_rom.py). Combinational:
-  // the copier registers the data on its way into the SRAM.
+  // the copier registers each word (word_q) before writing it to IMEM, so
+  // the ROM read and the IMEM write are in different cycles. A synchronous
+  // ROM macro can replace the table if u_boot's ROM_READ_LATENCY is set to 1.
   // ---------------------------------------------------------------------------
   // Host SPI port: bus master M4. Shaped like the debug SBA -- an external
   // agent with its own master port, reading results out of DMEM while the core

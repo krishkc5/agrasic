@@ -46,8 +46,8 @@ elaborates and compiles with Verilator, runs the simulation, and writes the
 waveform. A good run ends like this (ROM shown):
 
 ```
-[TB] BOOT: finished in 153 cycles, state=7 err=0
-[TB] BOOT: 148 words written to IMEM, cycles 4..151 after reset
+[TB] BOOT: finished in 154 cycles, state=7 err=0
+[TB] BOOT: 148 words written to IMEM, cycles 5..152 after reset
 [TB] RUN: firmware reached FW_DONE after 4568202 cycles (16 measurements)
 [TB] RUN: core asleep in wfi for 4566218 cycles during the sweep
 [TB] PARK: core_sleep high 2000 of 2000 cycles after FW_DONE
@@ -196,10 +196,10 @@ Times in ns; the clock is 10 ns.
 | Reset released | 95 | 95 | `rst_n` |
 | Boot starts | 125: `state_q` = 10 (ROM) | 755: `state_q` = 1 (CMD), flash `cs_n` low | `u_boot.state_q`, `2_flash_spi` |
 | Header read | -- | 5,955 – 26,755 | `state_q` = 2 |
-| Image into IMEM | 125 – 1,605, one word per cycle | 26,755 – 797,845, one word per 4 SPI bytes | `3_image_to_imem` |
-| Boot done, `fw_valid` | 1,615 | 797,855 (after the CRC check) | `fw_valid`, `boot_status` |
-| Core out of reset | 1,625 | 797,865 | `core_rst_n`, `instr_addr` |
-| FW_DONE, park | 45,683,665 | 46,479,905 | `fw_done`, `core_sleep` |
+| Image into IMEM | 125 – 1,615, one word per cycle after a one-cycle fill | 26,755 – 797,845, one word per 4 SPI bytes | `3_image_to_imem` |
+| Boot done, `fw_valid` | 1,625 | 797,855 (after the CRC check) | `fw_valid`, `boot_status` |
+| Core out of reset | 1,635 | 797,865 | `core_rst_n`, `instr_addr` |
+| FW_DONE, park | 45,683,675 | 46,479,905 | `fw_done`, `core_sleep` |
 
 `boot_status[13:12]` reads 1 for a ROM boot and 2 for a flash boot. Both
 traces start with `core_rst_n` high for the first 5 ns; that is the control

@@ -16,7 +16,7 @@
 //     first PointsChecked sweep points.
 //
 // The impedance check folds in the AFE model's own fitted amplifier response
-// (one voltage-path pole, two equal current-path poles) because the real
+// (one voltage-path pole, one current-path pole) because the real
 // system de-embeds exactly that off die. What remains is quantisation,
 // sampling of the 16-step excitation and the model's arithmetic, so the
 // tolerance below is for gross breakage, not a precision claim. The model is
@@ -257,7 +257,7 @@ module tb_agriasic_asic_top;
   //   Z = (dv_i - j dv_q) / (cur_i - j cur_q) * R_T / A_V,
   // with A_V and R_T the AFE model's fitted gains. Both paths are
   // non-inverting in this model. Its fitted poles make the reading
-  //   Z_seg(f) * H_v(f) / H_i(f),  H_v = 1/(1 + jwTv),  H_i = 1/(1 + jwTi)^2,
+  //   Z_seg(f) * H_v(f) / H_i(f),  H_v = 1/(1 + jwTv),  H_i = 1/(1 + jwTi),
   // which is what the expected value below includes.
   // ---------------------------------------------------------------------------
   localparam real Pi = 3.14159265358979;

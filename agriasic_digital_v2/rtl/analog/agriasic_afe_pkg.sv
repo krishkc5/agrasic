@@ -81,53 +81,77 @@ package agriasic_afe_pkg;
   parameter real PGA_BW_HZ   = 266.9e6;
 
   // ---- Current sense path (TIA) ---------------------------------------------
-  // Current Sense Simulations slide. The legend maps the one-hot switch wires
-  // to the three traces: a1 (1.8 0.0 0.0) = 67.02 dB, a2 (0.0 1.8 0.0) =
-  // 74.27 dB, a3 (0.0 0.0 1.8) = 89.0 dB. Transimpedance in ohms is
+  // CONFIRMED 2026-11-22 on the RESTRUCTURED path (lower feedback resistors
+  // plus a fixed-gain stage after the PGA). Transimpedance in ohms is
   // 10 ** (dB / 20).
   //
-  // IN FLUX (2026-11-20). The analog side is restructuring this stage:
-  // lowering the feedback resistors and adding a fixed-gain amplifier after
-  // the PGA, to fix a DC-headroom problem at high gain (GAP-A10) while
-  // holding total transimpedance. Treat the gains below as the LAST
-  // CHARACTERISED set, not the final one, and do not propagate them into
-  // off-die calibration. What the digital will need when it settles is the
-  // END-TO-END current-path gain and phase versus frequency per setting --
-  // a second stage adds a second pole, and the de-embedding works on the
-  // composite against the voltage channel, not on either stage alone.
-  parameter real TIA_GAIN_DB_A1 = 67.02;   // -> 2.245 kohm
-  parameter real TIA_GAIN_DB_A2 = 74.27;   // -> 5.168 kohm
-  parameter real TIA_GAIN_DB_A3 = 89.00;   // -> 28.18 kohm
-  parameter real TIA_BW_HZ_A1   = 197.1e6;
-  parameter real TIA_BW_HZ_A2   = 99.8e6;
-  // a3 was re-tuned from 18.6 MHz to 13 MHz (2026-11-18) to cut noise; see
-  // TIA_INOISE_A below. This is the setting the 400 nA figure belongs to.
-  parameter real TIA_BW_HZ_A3   = 13.0e6;
+  // These supersede the pre-restructure "Current Sense Simulations" slide
+  // figures entirely -- those were 67.02 / 74.27 / 89.0 dB at 197.1 / 99.8 /
+  // 13.0 MHz, and not one of them survives. Do not resurrect them; the
+  // restructure changed the circuit, not just its tuning.
+  //
+  // TWO SETTINGS. The a3 switch is being removed from the macro, so
+  // gain_decode in agriasic_rv32i_mmio.sv aliases AFE_CTRL codes 2 and 3 to
+  // 3'b001 and never emits 3'b100 or 3'b111. See that function for why
+  // a1||a2 (11.81 kohm, 3.2 dB below a1) was not used for the spares.
+  parameter real TIA_GAIN_DB_A1  = 84.64;
+  parameter real TIA_GAIN_DB_A2  = 91.69;
+  parameter real TIA_GAIN_OHM_A1 = 17062.0;   // 10 ** (84.64 / 20)
+  parameter real TIA_GAIN_OHM_A2 = 38412.0;   // 10 ** (91.69 / 20)
+  parameter real TIA_BW_HZ_A1    = 28.13e6;
+  parameter real TIA_BW_HZ_A2    = 20.60e6;
 
-  // Input-referred noise current at the high-gain / 13 MHz setting, measured
-  // 2026-11-18. At 28.18 kohm that is 11.3 mV at the converter, about 2.9
-  // LSB, so analog noise still sits above the quantisation floor and digital
-  // averaging still pays: REG_PAIR_LOG2 = 6 (64 pairs, the clamp in
-  // measurement_fsm.sv) is worth 4x and takes it to roughly 0.7 LSB.
-  // Firmware currently sets 2.
-  parameter real TIA_INOISE_A = 400.0e-9;
+  // ONE pole per setting, not two. Measured phase at 10 MHz is -19.65 deg
+  // (a1) and -26.38 deg (a2); a single pole at the cutoffs above predicts
+  // -19.57 and -25.89, inside half a degree. The 2026-11-20 handoff model
+  // cascaded two EQUAL poles, which at a1's cutoff predicts -25.8 deg --
+  // wrong by 6 deg and in the one quantity this measurement depends on.
+  // Analog measures under 1 deg below 500 kHz, consistent with either.
+  parameter real TIA_TAU_NS_A1 = 5.6575;      // 1 / (2*pi*28.13 MHz)
+  parameter real TIA_TAU_NS_A2 = 7.7260;      // 1 / (2*pi*20.60 MHz)
 
-  // The 13 MHz pole is NOT negligible against the sweep. Phase lag is
-  // atan(f / 13 MHz) on the current channel while the voltage channel sits
-  // at 266.9 MHz, and only the DIFFERENCE lands in Z = dV / I:
-  //   10 MHz   -> 35.5 deg net, |Z| reads about 26 % high
-  //    1 MHz   ->  4.2 deg
-  //  312 kHz   ->  1.3 deg
-  //  <=100 kHz -> under 0.5 deg
-  // This is de-embedded off die, not corrected in RTL. The two fast sweep
-  // points are the ones that need it.
+  // Input-referred noise current, measured 2026-11-22. Essentially FLAT
+  // across a 2.25x gain change, which is the informative part: the feedback
+  // resistor is not setting the floor. Rf's own thermal current noise is
+  // sqrt(4kT/Rf), which FALLS as Rf rises -- 0.985 pA/rtHz at a1 and
+  // 0.657 at a2 -- and integrated over each setting's (pi/2)*fc noise
+  // bandwidth that is only 6.5 nA and 3.7 nA, under 1.5 % of what is
+  // measured. Something Rf-independent dominates, so a higher-gain setting
+  // would NOT have been noisier.
+  //
+  // At the converter: 2.00 LSB (a1) and 4.46 LSB (a2), both above the
+  // quantisation floor, so averaging still pays. REG_PAIR_LOG2 = 6 (64
+  // pairs, the clamp in measurement_fsm.sv) is worth 8x. Firmware sets 2.
+  parameter real TIA_INOISE_A_A1 = 458.0e-9;
+  parameter real TIA_INOISE_A_A2 = 454.0e-9;
+  parameter real TIA_INOISE_A     = 458.0e-9;  // worst of the two, for benches
 
-  // GAP-A4. agriasic_rv32i_mmio's gain_decode emits 3'b111 for AFE_CTRL code
-  // 3 (all three switches in parallel), but the current-sense slide only
-  // simulated the three one-hot settings. This is the parallel combination of
-  // the three transimpedances above -- ARITHMETIC, not a simulation result.
-  parameter real TIA_GAIN_OHM_PAR = 1483.0;
-  parameter real TIA_BW_HZ_PAR    = 197.1e6;  // placeholder: widest of the three
+  // Output DC operating point. PROVISIONAL: reported 2026-11-22 as "around
+  // 0.86" for BOTH settings, from memory rather than a sim run.
+  //
+  // That it does not move with gain is what matters. A DC input current
+  // through Rf would droop 2.25x more at a2 than at a1; it does not, so the
+  // offset is Rf-independent and the pre-restructure 0.59 V figure cannot be
+  // extrapolated to this path. GAP-A10 is closed by the restructure.
+  //
+  // A static offset costs no accuracy -- dv_i = sum[D(0 deg) - D(180 deg)]
+  // cancels it exactly -- only headroom. Against the 0.5 .. 1.3 V fast path
+  // (GAP-A9) it leaves 360 mV down (92 LSB) and 440 mV up (113 LSB), giving
+  // 5.5 effective bits at a1 and 4.4 at a2, or 8.5 and 7.4 with 64 pairs.
+  parameter real TIA_VOUT_DC_V = 0.86;
+
+  // Net phase error reaching Z = dV / I is the current channel's lag MINUS
+  // the voltage channel's (266.9 MHz, so 2.15 deg at 10 MHz). De-embedded
+  // off die, never corrected in RTL. Only sweep point 0 needs it:
+  //   10 MHz   -> a1 17.5 deg, |Z| +6.1 %   a2 24.2 deg, |Z| +11.5 %
+  //    1 MHz   -> a1  1.8 deg, +0.06 %      a2  2.6 deg, +0.12 %
+  //  <=312 kHz -> under 1 deg both, negligible
+  //
+  // What limits the correction is how well the cutoff is KNOWN, not how big
+  // the uncorrected error is. At a2, d(phase)/d(fc) = -f/(fc^2+f^2) is
+  // -1.09 deg/MHz, so a +/-10 % corner spread leaves +/-1.7 % on |Z| and a
+  // +/-20 % spread leaves +3.1 / -5.0 %. That spread is what GAP-A8 asks
+  // for, and it is now the largest remaining term in the current path.
 
   // ---- Excitation drive ------------------------------------------------------
   // GAP-A5. The E1 drive excursion is not specified anywhere. afe_sine_code_o

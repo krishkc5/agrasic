@@ -13,19 +13,25 @@ lib/agriasic_afe_top.lib            template Liberty       <- replace on handoff
 
 ## The model (2026-11-20 analog handoff)
 
-`agriasic_afe_top.sv` and `sh_adc_behavioral.sv` are the analog team's
-full-chain functional model, copied unedited (sha256 `6052425e3135…` and
-`27181a6686896340…`). `agriasic_afe_top` is a thin wrapper with this
-repository's 19-port boundary around `agriasic_afe_integrated_model`, which
-models:
+`sh_adc_behavioral.sv` is the analog team's shared S/H, mux and comparator,
+copied unedited (sha256 `27181a6686896340…`).
+
+`agriasic_afe_top.sv` **started** as their full-chain functional model
+(sha256 `6052425e3135…`) and has since been modified — see "What changed
+after the handoff" below. It is a thin wrapper with this repository's 19-port
+boundary around `agriasic_afe_integrated_model`, which models:
 
 - **Excitation:** sine code to E1 through a first-order buffer, ±0.45 V
   about VCM with a 2 ns time constant. Both are placeholders (GAP-A5).
 - **Voltage path:** E2−E3 times **4.81** with one pole (2.39 ns), clipped
   0.1 V inside the rails.
 - **Current path:** E4 current (amperes) times the selected transimpedance,
-  with two equal poles. Codes `001`/`010`/`100`/`111` give **1637 / 12236 /
-  204999 / 1446 Ω**; any other code gives zero gain.
+  with **one** pole. Only two codes exist since a3's removal: `001` gives
+  **17.06 kΩ / 28.13 MHz** and `010` gives **38.41 kΩ / 20.6 MHz**. Anything
+  else falls back to `001` and reports an error, because `gain_decode` cannot
+  emit another pattern.
+- **Output DC** sits 40 mV below VCM, at 0.86 V, and does not move with gain.
+  A static offset cancels in `Σ[D(0°) − D(180°)]`, so it costs headroom only.
 - **Both paths are non-inverting.** The previous model's TIA inverted; this
   one follows the analog team's fitted two-stage path, so a current flowing
   into E4 raises the converter input.
@@ -36,10 +42,26 @@ models:
   the capture or a trial-code change: 1 = input ≥ VREFL + code × LSB.
   Channel 2 reads `vin_t_i` directly.
 
-The gains and poles are a 10 MHz typical-corner fit to the analog team's
-earlier "gain36" compensation experiment, **not** the r59 macro and not a
-broadband characterisation. They are module parameters, so a newer fit
-replaces numbers, not structure.
+## What changed after the handoff
+
+The gains and poles are no longer the handoff's. They are analog's measured
+figures for the restructured current path (lower feedback resistors plus a
+fixed-gain stage after the PGA), confirmed 2026-11-22, and they are **not
+written in this file** — the wrapper passes them down from
+`agriasic_afe_pkg`, which is the single source of truth. Until 2026-11-30 the
+package and the model carried different numbers with nothing comparing them,
+and they had diverged by more than 10× on transimpedance.
+
+**The handoff's claim that a newer fit "replaces numbers, not structure" did
+not hold.** It cascaded two equal poles. Analog's measured phase at 10 MHz is
+−19.65° on a1; two equal poles at that cutoff predict −25.8° and one pole
+predicts −19.57°, so the second pole had to go. `tb_agriasic_asic_top.sv`
+carried the same assumption in its de-embedding and changed with it — if the
+two ever disagree again, the bench will hide the error rather than show it.
+
+Three settings also became two: a3 is being removed from the macro, so
+`gain_decode` aliases AFE_CTRL codes 2 and 3 to `001`. The a3 switch wire
+stays on the boundary and is now constant 0.
 
 **What it does not model:** S/H acquisition bandwidth, droop or kickback
 (it tracks ideally, so GAP-A2 cannot show up), the finite-rail hold

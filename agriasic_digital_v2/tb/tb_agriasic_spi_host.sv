@@ -447,8 +447,10 @@ module tb_agriasic_spi_host;
     for (int code = 0; code < 4; code++) begin
       logic [2:0] expect_wires;
       logic [31:0] afe_word;
-      expect_wires = (code == 0) ? 3'b001 : (code == 1) ? 3'b010 :
-                     (code == 2) ? 3'b100 : 3'b111;
+      // Codes 2 and 3 alias to a1: the a3 switch is being removed from the
+      // macro, so 3'b100 would close nothing and leave the feedback network
+      // fully open -- which is what the all-open check below guards against.
+      expect_wires = (code == 1) ? 3'b010 : 3'b001;
       // [15:8] mux_settle = 2 (its reset value), [5:4] amplitude = 0,
       // [3:2] tia_rf = code, [1:0] reserved -- written non-zero on purpose to
       // confirm the retired field is ignored and reads back as zero.

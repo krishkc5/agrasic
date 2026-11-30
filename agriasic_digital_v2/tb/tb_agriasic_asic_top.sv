@@ -59,14 +59,23 @@ module tb_agriasic_asic_top;
   // of measuring with four electrodes.
   //
   // Sized for the AFE model's full scales at the firmware's settings (TIA
-  // code 001, full excitation amplitude): the current peaks near 210 uA at
-  // 10 MHz against +/-305 uA full scale, and dV at the converter stays within
-  // about 60 codes of mid-scale. Illustrative values, not a soil
-  // characterisation.
+  // code 001 = a1, full excitation amplitude). At a1's confirmed 17.06 kohm
+  // the current channel's full scale is 0.5 V / 17.06 kohm = 29.3 uA, and the
+  // 0.5 .. 1.3 V fast path (GAP-A9) binds first at 21.1 uA; this load peaks
+  // near 10.5 uA at 10 MHz, so it sits at half the usable range.
+  // Illustrative values, not a soil characterisation.
+  //
+  // RESIZED 2026-11-30, by 20x on every resistance with the capacitance
+  // divided by the same factor. That leaves every RC product -- and therefore
+  // SegRate, v_inf, dV and every phase below -- bit-identical, and scales ONLY
+  // the current. The previous values (1 kohm / 330 ohm / 150 pF) were sized to
+  // the 2026-11-20 handoff model's 1637 ohm, whose full scale was 305 uA. At
+  // the real transimpedance that load draws 7x full scale and the current path
+  // clips hard, which is a property of the load, not of the chip.
   // ---------------------------------------------------------------------------
-  localparam real ContactOhm = 1.0e3;
-  localparam real SoilSegOhm = 330.0;
-  localparam real SoilSegF   = 150.0e-12;
+  localparam real ContactOhm = 2.0e4;
+  localparam real SoilSegOhm = 6.6e3;
+  localparam real SoilSegF   = 7.5e-12;
 
   real e1_drive;                        // from the chip
   real e2_sense, e3_sense, e4_iin;
@@ -262,13 +271,14 @@ module tb_agriasic_asic_top;
   task automatic check_impedance(input int n_div);
     real f, w, wrc, zr, zi, a, b, er, ei, t, mr, mi, nr, ni, d, rt, tt, av, tv;
     real mag_err, ph_err;
-    // Current-path gain and pole for the TIA code the firmware selected.
-    case (dut.afe_tia_rf)
-      3'b001:  begin rt = dut.u_afe.chain.TIA_G0; tt = dut.u_afe.chain.TIA_T0; end
-      3'b010:  begin rt = dut.u_afe.chain.TIA_G1; tt = dut.u_afe.chain.TIA_T1; end
-      3'b100:  begin rt = dut.u_afe.chain.TIA_G2; tt = dut.u_afe.chain.TIA_T2; end
-      default: begin rt = dut.u_afe.chain.TIA_G3; tt = dut.u_afe.chain.TIA_T3; end
-    endcase
+    // Current-path gain and pole for the TIA code the firmware selected. Two
+    // settings only since a3's removal, and the else arm matches the model's
+    // own fallback to a1 rather than inventing a third.
+    if (dut.afe_tia_rf == 3'b010) begin
+      rt = dut.u_afe.chain.TIA_G_A2;  tt = dut.u_afe.chain.TIA_T_A2;
+    end else begin
+      rt = dut.u_afe.chain.TIA_G_A1;  tt = dut.u_afe.chain.TIA_T_A1;
+    end
     av = dut.u_afe.chain.PGA_GAIN;
     tv = dut.u_afe.chain.PGA_TAU_NS;
 
@@ -278,9 +288,11 @@ module tb_agriasic_asic_top;
     wrc = w * SoilSegOhm * SoilSegF;
     zr  = SoilSegOhm / (1.0 + wrc * wrc);
     zi  = -SoilSegOhm * wrc / (1.0 + wrc * wrc);
-    // times (1 + jwTi)^2 / (1 + jwTv)
+    // times (1 + jwTi) / (1 + jwTv). ONE pole on the current path: the model
+    // dropped the handoff's second one when analog's measured phase ruled it
+    // out, so the de-embedding here has to match or it hides the error.
     t   = w * tt * 1.0e-9;
-    a   = 1.0 - t * t;  b = 2.0 * t;                  // (1 + jt)^2
+    a   = 1.0;  b = t;                                // (1 + jt)
     er  = zr * a - zi * b;  ei = zr * b + zi * a;
     t   = w * tv * 1.0e-9;
     d   = 1.0 + t * t;

@@ -254,8 +254,10 @@ module agriasic_rv32i_mmio #(
   // illegal switch combinations structurally unreachable rather than merely
   // discouraged.
   //
-  // >>> ENCODING NOT YET CONFIRMED BY ANALOG. This table is the single place to
-  // change it, and nothing outside this function depends on the mapping. <<<
+  // Bit order CONFIRMED by analog 2026-11-22: the wires are a3 a2 a1 with a1
+  // in bit 0, so 3'b001 is the lowest gain and 3'b100 was the highest. This
+  // table is the single place the mapping lives, and nothing outside this
+  // function depends on it.
   //
   // The default deliberately has NO all-open state. For a transimpedance amp an
   // open feedback network leaves no DC path and the output rails, and the reset
@@ -263,22 +265,34 @@ module agriasic_rv32i_mmio #(
   // make railing the power-on condition. Every code below closes at least one
   // switch:
   //
-  //   code 0 -> 3'b001   switch 0 alone
-  //   code 1 -> 3'b010   switch 1 alone
-  //   code 2 -> 3'b100   switch 2 alone
-  //   code 3 -> 3'b111   all three in parallel
+  //   code 0 -> 3'b001   a1, 17.06 kohm
+  //   code 1 -> 3'b010   a2, 38.41 kohm
+  //   code 2 -> 3'b001   spare, aliased to a1
+  //   code 3 -> 3'b001   spare, aliased to a1
   //
-  // That also gives the documented 10k / 100k / 1M a sensible fourth state (the
-  // three in parallel) rather than leaving one code undefined. If analog wants
-  // thermometer coding instead (001 / 011 / 111), change the four returns here
-  // and nothing else moves.
+  // TWO SETTINGS ONLY, as of 2026-11-30. The a3 switch is being REMOVED from
+  // the macro, so 3'b100 would close nothing and leave the feedback network
+  // fully open -- exactly the railing condition the paragraph above exists to
+  // prevent. Codes 2 and 3 are therefore aliased to a1 rather than left
+  // pointing at a switch that will not exist.
+  //
+  // a1||a2 (3'b011) was considered for the spare codes and rejected. Analog
+  // confirms it is legal, but a parallel pair is dominated by the SMALLER
+  // resistor and a1 is the smaller one, so it lands at 11.81 kohm -- just
+  // 3.2 dB below a1. That is 0.16 decades against a current channel spanning
+  // 3-4 (see docs/agriasic_digital_MAS.md), and it would be the only setting
+  // with no measured numbers: the GAP-A4 trap this design already hit once.
+  //
+  // afe_tia_rf_o[2] is now a constant 0 and synthesis will drop it. The third
+  // wire and the 2-bit register both stay: if a3 ever returns, this table is
+  // the only thing that has to change.
   // ---------------------------------------------------------------------------
   function automatic logic [2:0] gain_decode(input logic [1:0] code);
     unique case (code)
       2'd0: return 3'b001;
       2'd1: return 3'b010;
-      2'd2: return 3'b100;
-      2'd3: return 3'b111;
+      2'd2: return 3'b001;
+      2'd3: return 3'b001;
     endcase
   endfunction
 

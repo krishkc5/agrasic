@@ -519,7 +519,7 @@ off-chip in a test configuration.
 | `afe_adc_dac_o[7:0]` | out | SAR trial code to the ADC's internal DAC. Registered: changes once per trial and is then stable for at least `REG_CONV + 3` clk cycles. |
 | `afe_adc_comp_i` | in | One comparator decision: 1 = input >= trial code. Timed, unsynchronized — `REG_CONV` must cover regeneration at the worst corner. |
 | `afe_conv_start_o` | out | One-cycle pulse marking the start of each conversion, issued **after** the `mux_settle` wait rather than at request acceptance, so it lands once the mux and S/H have settled onto the ADC input. One per conversion, so two per `afe_sample_o` strobe. |
-| `afe_tia_rf_o[2:0]` | out | TIA feedback resistor: **three switch wires**, same decode. **RV32I top only** --- see the note above. |
+| `afe_tia_rf_o[2:0]` | out | TIA feedback resistor: **three switch wires**, bit 0 = a1, bit 1 = a2, bit 2 = a3 (bit order confirmed by analog 2026-11-22). **Two settings only** since a3's removal: `001` = a1, 17.06 kohm / 28.13 MHz; `010` = a2, 38.41 kohm / 20.6 MHz. `AFE_CTRL` codes 2 and 3 alias to `001`, so bit 2 is now a constant 0 — the wire stays so a third setting needs only a decode change. **RV32I top only** --- see the note above. |
 
 **The differential PGA has a FIXED gain** and no digital control. In a
 voltage-driven tetrapolar measurement dV is a fixed fraction of the drive set by

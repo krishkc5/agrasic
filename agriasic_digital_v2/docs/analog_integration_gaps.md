@@ -15,9 +15,9 @@ simulation:
 - **A2** cannot appear: the new S/H tracks ideally, so the chip-top bench no
   longer reports an acquisition error. The figures in A2 come from the
   previous model.
-- **A4 / A8**: the handoff gives code `111` 1446 Ω and fits every current
-  setting with two equal poles, but at 10 MHz only and against an earlier
-  compensation experiment, not the restructured r59 path A8 asks for.
+- **A4 / A8**: superseded 2026-11-22. The handoff's two-equal-pole fit was
+  ruled out by analog's measured phase, and its gains were wrong by more than
+  10×. Both now come from `agriasic_afe_pkg`. A4 is closed by a3's removal.
 - **A5** is unchanged: ±0.45 V and 2 ns are still placeholders in the new
   model.
 - The previous model's live checks are gone. The chip-top bench now checks
@@ -33,13 +33,13 @@ tetrapolar)", and the model implements exactly those.
 | A1 | SAR reference pair undocumented | **Closed** 2026-11-19 |
 | A2 | S/H acquisition time constant inferred from a plot | Open |
 | A3 | Schematic pins with no counterpart on the boundary | **Closed** (interface), numbers provisional |
-| A4 | TIA gain code 3 never characterised | Partly answered |
+| A4 | TIA gain code 3 never characterised | **Closed** 2026-11-30 — code retired |
 | A5 | E1 drive excursion unspecified | Open |
 | A6 | Hold release and acquisition window | **Closed** 2026-11-20 |
 | A7 | Temperature channel has no route to the converter | Open |
-| A8 | End-to-end current-path response after the restructure | Open, blocked |
+| A8 | End-to-end current-path response after the restructure | **Partly answered** 2026-11-22; corner spread open |
 | A9 | Fast-path window is narrower than the overrange flag | Open |
-| A10 | DC headroom at high gain | Open, in progress |
+| A10 | DC headroom at high gain | **Closed** 2026-11-22 |
 | A11 | Hold droop over the 264 ns hold | Open, bounded |
 
 ---
@@ -90,8 +90,16 @@ against the signal's slew rate and the S/H tracks with a lag. A code-domain
 ADC model cannot show this, because the error depends on where in the
 waveform the strobe lands.
 
+**Treat 1.42 LSB as an upper bound, not a measurement.** It came from the
+previous model, which did not model the TIA pole at all — so the excitation
+staircase reached the sampler unsmoothed and the soil model differentiated
+it. The real front end rolls off at 20–28 MHz (A8) and would have filtered
+much of that. The current model cannot reproduce the figure either, for the
+opposite reason: its S/H tracks ideally.
+
 **Request:** extracted switch on-resistance and hold capacitance, so this is
-back-annotated rather than read off a graph.
+back-annotated rather than read off a graph. Neither model can close it —
+one overstates the error and the other cannot show it.
 
 ---
 
@@ -126,68 +134,141 @@ sequencer. The new interface's offset is still being characterised.
 
 ---
 
-## A4 — TIA gain code 3 never characterised — PARTLY ANSWERED
+## A4 — TIA gain code 3 never characterised — CLOSED
 
-`gain_decode` in `agriasic_rv32i_mmio.sv` maps `AFE_CTRL` code 3 to `3'b111`,
-all three feedback switches in parallel. The current-sense slide simulated
-only the three one-hot settings.
+Closed 2026-11-30 by **retiring the code**, not by characterising it.
 
-Answered 2026-11-20 to the extent that the design "works in the cases tested
-across all four gains" — so the code is not unreachable or broken. Still
-missing is the gain and bandwidth pair, which the model needs. It currently
-uses 1483 Ω, the arithmetic parallel combination of the three, not a
-simulation result.
+a3 is being removed from the macro, so `gain_decode` now aliases `AFE_CTRL`
+codes 2 and 3 to `3'b001` and there is no longer a reachable code without
+measured numbers behind it. `3'b100` had to go regardless: with a3 gone it
+would close nothing and leave the feedback network fully open, which is the
+railing condition that function's comment exists to prevent.
 
-Superseded in part by **A8**: the restructure will change all four numbers
-anyway.
+`3'b011` (a1 and a2 together) was considered for the spare codes and
+rejected. Analog confirms it is legal but untested, and the arithmetic says
+it is not worth testing: a parallel pair is dominated by the smaller
+resistor, and a1 **is** the smaller one, so it lands at 11.81 kΩ — only
+3.2 dB below a1. That is 0.16 decades against a current channel spanning 3–4
+(see `docs/agriasic_digital_MAS.md`), and it would have re-created exactly
+this gap: a selectable setting with nothing measured behind it.
+
+The lesson worth keeping: this gap existed because a reachable code had no
+characterisation. The fix was to make it unreachable.
 
 ---
 
-## A8 — end-to-end current-path response after the restructure — OPEN
+## A8 — end-to-end current-path response after the restructure — PARTLY ANSWERED
 
-The analog side is lowering the feedback resistors and adding a fixed-gain
-amplifier after the PGA, to fix A10 while holding total transimpedance
-(2026-11-20).
+The restructure is done: lower feedback resistors plus a fixed-gain stage
+after the PGA, holding total transimpedance and closing A10 as a side effect.
 
-Noise cost looks negligible: Rf's own thermal current noise at 28.18 kΩ
-integrates to about 3.5 nA rms over a 13 MHz noise bandwidth, under 1% of the
-measured 400 nA, so Rf is not setting the floor and dropping it 10× only
-raises that term to ~11 nA.
+The standing request keeps the same shape — **end-to-end gain and phase
+versus frequency for the whole current path, per switch setting, not
+per-stage specs** — because the off-die de-embedding works on the composite
+current path against the composite voltage path, and composing stage specs
+ourselves is how we would get it subtly wrong.
 
-**What the digital needs when it settles: end-to-end gain and phase versus
-frequency for the whole current path, per switch setting — not per-stage
-specs.** A second stage adds a second pole, and the off-die de-embedding
-works on the composite current path against the composite voltage path. Stage
-specs would just force us to compose them ourselves and get it subtly wrong.
+**Measured 2026-11-22**, and these are now the model's numbers:
 
-Current known response, for the 13 MHz high-gain setting. Phase lag is
-atan(f / 13 MHz) on the current channel against 266.9 MHz on the voltage
-channel; only the difference reaches `Z = dV / I`:
-
-| Sweep point | f | net phase error | \|Z\| error |
+| | transimpedance | cutoff | input-referred noise |
 |---|---|---|---|
-| 0 | 10 MHz | −35.5° | +26% |
-| 1 | 1 MHz | −4.2° | +0.3% |
-| 2 | 312.5 kHz | −1.3° | negligible |
-| 3–7 | ≤100 kHz | <0.5° | negligible |
+| a1 (`001`) | 17.06 kΩ (84.64 dBΩ) | 28.13 MHz | 458 nA |
+| a2 (`010`) | 38.41 kΩ (91.69 dBΩ) | 20.60 MHz | 454 nA |
 
-Corrected off die, not in RTL.
+**One pole, not two.** Measured phase at 10 MHz is −19.65° (a1) and
+−26.38° (a2); a single pole at those cutoffs predicts −19.57° and
+−25.89°, inside half a degree, while two equal poles would predict
+−25.8° at a1. The handoff model's second pole was deleted on this evidence.
 
-**Also ask:** whether the restructure keeps three settings plus all-parallel.
-That is the one outcome here that touches RTL, since `gain_decode` maps a
-2-bit code to exactly four switch combinations.
+The noise is essentially flat across a 2.25x gain change, which says the
+feedback resistor is not setting the floor. Rf's own thermal current noise is
+sqrt(4kT/Rf) and *falls* as Rf rises — integrated over each setting's noise
+bandwidth it is 6.5 nA and 3.7 nA, under 1.5% of what is measured. A
+higher-gain setting would therefore not have been noisier.
+
+Net error reaching `Z = dV / I` is the current channel's lag minus the
+voltage channel's (266.9 MHz, so 2.15° at 10 MHz):
+
+| Sweep point | f | a1 phase | a1 mag | a2 phase | a2 mag |
+|---|---|---|---|---|---|
+| 0 | 10 MHz | −17.5° | +6.1% | −24.2° | +11.5% |
+| 1 | 1 MHz | −1.8° | +0.06% | −2.6° | +0.12% |
+| 2–7 | ≤312.5 kHz | <1° | negligible | <1° | negligible |
+
+Corrected off die, not in RTL. Analog independently measures under 1° below
+500 kHz, which agrees.
+
+**Still open: the corner and temperature spread on the cutoff.** This is now
+the largest remaining term in the current path, and what limits us is not the
+size of the error but how well the cutoff is known. At a2, d(phase)/d(fc) is
+−1.09° per MHz, so a +/-10% spread leaves +/-1.7% on magnitude and +/-20%
+leaves +3.1 / −5.0%. **Ask for fc per setting with its spread, not a tighter
+nominal.**
+
+### Gain range is now 0.35 decades
+
+Two settings span 38.41/17.06 = 2.25x. The reason the TIA was given
+switchable Rf in the first place was that the return current spans **3–4
+decades** across the soil range (`docs/agriasic_digital_MAS.md`). The gain
+switching no longer carries that, and parallel combinations only go lower, so
+a3's removal cost the dry-soil end its only gain lever. What covers the range
+instead: excitation amplitude (`AFE_CTRL[5:4]`, 8x = 0.9 decades), the
+converter's own span, and `REG_PAIR_LOG2` up to 64 pairs.
+
+The two levers are not equivalent at the large-current end. Reducing
+amplitude scales dV too and the PGA has no gain to recover it; lowering Rf
+touches only the current channel. That asymmetry is why a *lower* setting
+would have been more useful than a higher one, had either been free.
+
+### Usable load range
+
+Recorded because it resized the chip-top bench. The fast path binds before
+the amplifier clips: 360 mV of down-swing from the 0.86 V output DC is
+21.1 uA at a1 and 9.37 uA at a2. Minimum total electrode path:
+
+| | full amplitude | eighth amplitude |
+|---|---|---|
+| a1 | 21.3 kΩ | 2.67 kΩ |
+| a2 | 48.0 kΩ | 6.00 kΩ |
+
+`tb_agriasic_asic_top.sv` had a 2.3 kΩ load sized to the handoff model's
+1637 Ω, which draws 7x full scale at the real transimpedance and clipped
+hard. It was rescaled 20x — every resistance up, capacitance down by the same
+factor, so every RC product and dV are unchanged and only the current scales.
 
 ---
 
-## A10 — DC headroom at high gain — OPEN, IN PROGRESS
+## A10 — DC headroom at high gain — CLOSED
 
-At the high-gain setting the large feedback resistor puts the output DC well
-away from mid-scale — measured around 0.59 V — which costs swing and clips
-large signals. With the fast-path floor at 0.50 V that leaves about 90 mV of
-downward swing, roughly **23 LSB** of usable amplitude against ~2.9 LSB of
-noise: about 4 effective bits, or 6 with `REG_PAIR_LOG2 = 6`.
+Closed 2026-11-22 by the A8 restructure. Output DC is **0.86 V at both
+settings** — 40 mV below VCM, against the 0.59 V that opened this gap.
+Provisional: reported from memory rather than a sim run, so worth one
+confirmation.
 
-Two things the digital contributes here:
+That it does **not move with gain** is the diagnostic. A DC input current
+through Rf would droop 2.25x more at a2 than at a1. It does not, so the
+offset is Rf-independent — an input offset voltage, or the output stage's own
+reference — and the old 0.59 V figure cannot be extrapolated to this path.
+
+Recorded so nobody re-derives it: an earlier version of this entry inferred
+an 11 uA DC input current by dividing the 0.31 V of old droop by 28.18 kΩ,
+and predicted a2 would sit at 0.478 V, below the fast-path floor. **That was
+wrong.** One data point cannot distinguish a current through Rf from a fixed
+offset, and the current mechanism was assumed. The two-setting measurement
+settles it the other way.
+
+Headroom now, against the 0.5–1.3 V fast path:
+
+| | |
+|---|---|
+| down to 0.50 V | 360 mV = 92 LSB |
+| up to 1.30 V | 440 mV = 113 LSB |
+| effective bits, a1 | 5.5, or **8.5** with 64 pairs |
+| effective bits, a2 | 4.4, or **7.4** with 64 pairs |
+
+Roughly double what this entry previously recorded off 90 mV of swing.
+
+Two things the digital contributes here, both still true:
 
 - **A static DC offset is not an accuracy problem.** The measurement
   subtracts opposite excitation phases (`dv_i = Σ[D(0°) − D(180°)]`), so a
@@ -195,13 +276,17 @@ Two things the digital contributes here:
   "enough headroom never to clip", not "output DC equals input DC" — a much
   easier target. Clipping is what breaks it, because it is nonlinear and the
   cancellation then fails.
-- **Excitation amplitude is a free lever.** `AFE_CTRL[5:4]` selects
-  full/half/quarter/eighth and firmware currently writes full, which is the
-  worst thing to pair with maximum gain. High gain at half amplitude still
-  nets about 6× more signal than low gain at full amplitude.
+- **Excitation amplitude is the larger lever now.** `AFE_CTRL[5:4]` selects
+  full/half/quarter/eighth and firmware currently writes full. With only
+  2.25x of gain range left after a3's removal (A8), amplitude's 8x is the
+  bigger of the two, and after a3 it is the only lever that reaches the
+  high-current end at all. Its cost: dV scales with it and the PGA has no
+  gain to recover that, so it trades current-channel headroom for
+  voltage-channel resolution. Lowering Rf does not.
 
-Being addressed on the analog side by the A8 restructure plus work on output
-swing.
+Closed on the analog side by the A8 restructure. The one thing left for the
+digital is not writing full amplitude into a load near the clipping limit —
+see A8's usable load range, which is what resized the chip-top bench.
 
 ---
 

@@ -13,7 +13,15 @@
 //     range, so a clipped code means something upstream is wrong);
 //   * END TO END: the impedance the chip reports, dV / I from its own I/Q
 //     accumulators, matches the impedance of the inner soil segment, at the
-//     first PointsChecked sweep points.
+//     first PointsChecked sweep points;
+//   * the TIA switches are at the pattern the run expects, +tia_rf=<bits>
+//     (default 001 = a1). asic_top.sh a2 rebuilds the firmware with gain
+//     code 1 and passes +tia_rf=010, so a build that silently kept code 0
+//     fails here instead of passing as a second a1 run.
+//
+// Also reported, not gated: each channel's code range against the 26..230
+// fast-path target. GAP-A9 is a target, not a measured limit, so leaving it
+// is information rather than a failure.
 //
 // The impedance check folds in the AFE model's own fitted amplifier response
 // (one voltage-path pole, one current-path pole) because the real
@@ -64,6 +72,13 @@ module tb_agriasic_asic_top;
   // 0.5 .. 1.3 V fast path (GAP-A9) binds first at 21.1 uA; this load peaks
   // near 10.5 uA at 10 MHz, so it sits at half the usable range.
   // Illustrative values, not a soil characterisation.
+  //
+  // At a2 (38.41 kohm) the same load is TIGHT: the fast-path floor binds at
+  // 9.37 uA, and the 10 MHz point only stays inside it (lowest current code
+  // 28 against 26) because a2's 20.6 MHz pole scales it by 0.90 and the four
+  // sample phases miss the peak by another 0.95. Two codes is about 2 % of
+  // the swing, so a real E1 drive more than ~2 % above the model's +/-0.45 V
+  // placeholder (GAP-A5), or an output DC ~8 mV under 0.86 V, takes it out.
   //
   // RESIZED 2026-11-30, by 20x on every resistance with the capacitance
   // divided by the same factor. That leaves every RC product -- and therefore
@@ -166,6 +181,7 @@ module tb_agriasic_asic_top;
   // ---------------------------------------------------------------------------
   int  samples_taken = 0, captures = 0, conversions = 0;
   int  hold_lost = 0, code_mismatch = 0, clipped = 0;
+  int  v_code_min = 255, v_code_max = 0, i_code_min = 255, i_code_max = 0;
   real strobe_v, strobe_i, cap_v;
   logic [1:0] cap_sel;
 
@@ -200,6 +216,13 @@ module tb_agriasic_asic_top;
       ideal = (x < 0.0) ? 0 : ((x >= 255.0) ? 255 : int'($floor(x)));
       got   = int'(dut.u_digital.u_measurement_top.u_sar_controller.code_o);
       if (got == 0 || got == 255) clipped++;
+      if (cap_sel == 2'd1) begin
+        if (got < i_code_min) i_code_min = got;
+        if (got > i_code_max) i_code_max = got;
+      end else begin
+        if (got < v_code_min) v_code_min = got;
+        if (got > v_code_max) v_code_max = got;
+      end
       if (got != ideal) begin
         code_mismatch++;
         if (code_mismatch <= 5)
@@ -267,6 +290,8 @@ module tb_agriasic_asic_top;
   endfunction
 
   int z_fail = 0;
+  logic [2:0] expect_tia_rf = 3'b001;   // +tia_rf=<bits>; default a1
+  int tia_rf_wrong = 0;
 
   task automatic check_impedance(input int n_div);
     real f, w, wrc, zr, zi, a, b, er, ei, t, mr, mi, nr, ni, d, rt, tt, av, tv;
@@ -281,6 +306,10 @@ module tb_agriasic_asic_top;
     end
     av = dut.u_afe.chain.PGA_GAIN;
     tv = dut.u_afe.chain.PGA_TAU_NS;
+    if (dut.afe_tia_rf != expect_tia_rf) begin
+      tia_rf_wrong++;
+      $display("FAIL: N=%0d TIA switches %b, run expects %b", n_div, dut.afe_tia_rf, expect_tia_rf);
+    end
 
     f   = 1.0e9 / (ClkNs * 16.0 * real'(n_div));
     w   = 2.0 * Pi * f;
@@ -348,6 +377,9 @@ module tb_agriasic_asic_top;
     // simulator's 2-state initialisation a reset that starts asserted never
     // produces one. The core's reset is rst_n_sync && start_i, so both must
     // be driven high first, then reset asserted, then released.
+    if (!$value$plusargs("tia_rf=%b", expect_tia_rf)) expect_tia_rf = 3'b001;
+    $display("[TB] expecting TIA switches %b", expect_tia_rf);
+
     rst_n   = 1'b1;
     start_i = 1'b1;
     repeat (12) @(posedge clk);
@@ -393,6 +425,9 @@ module tb_agriasic_asic_top;
 
     $display("--- converter ---");
     $display("  strobes %0d, captures %0d, conversions %0d", samples_taken, captures, conversions);
+    $display("  codes: voltage %0d..%0d, current %0d..%0d (fast path %0d..%0d, not gated)",
+             v_code_min, v_code_max, i_code_min, i_code_max,
+             ADC_FAST_CODE_LO, ADC_FAST_CODE_HI);
     $display("--- acquisition window (GAP-A6) ---");
     $display("  longest conversion pair : %0.0f ns", worst_pair_ns);
     $display("  shortest strobe gap     : %0.0f ns", shortest_strobe_gap_ns);
@@ -407,6 +442,9 @@ module tb_agriasic_asic_top;
                 $sformatf("held V and I survive until their conversions (%0d lost)", hold_lost));
     expect_true(clipped == 0,
                 $sformatf("no conversion at code 0 or 255 (%0d)", clipped));
+    expect_true(measurements > 0 && tia_rf_wrong == 0,
+                $sformatf("TIA switches were %b at every check (%0d wrong)",
+                          expect_tia_rf, tia_rf_wrong));
     expect_true(measurements > 0 && z_fail == 0,
                 $sformatf("reported impedance within %0.0f %% and %0.0f deg of the soil segment (%0d outside)",
                           100.0 * ZMagTol, ZPhaseTolDeg, z_fail));

@@ -142,7 +142,9 @@ against a tetrapolar electrode load, then checks that every SAR code equals
 the code the model's comparator input implies, that the held voltage and
 current survive until they are converted, that nothing clips, and that the
 impedance the chip reports from its own I/Q results matches the load's
-inner soil segment at 10 MHz, 1 MHz and 312.5 kHz.
+inner soil segment at 10 MHz, 1 MHz and 312.5 kHz. `asic_top.sh a2` does the
+same at the a2 transimpedance, with the firmware rebuilt to select it. Both are
+stages 20 and 21 of `verify_all.sh`.
 
 ## On handoff
 

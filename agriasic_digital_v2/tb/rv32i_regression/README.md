@@ -42,10 +42,10 @@ run overwrites it.
 bash tb/rv32i_regression/verify_all.sh
 ```
 
-Nineteen stages. The last line is the one that matters:
+Twenty-one stages. The last line is the one that matters:
 
 ```
-VERIFY_ALL_PASS -- 19/19 stages passed all gates
+VERIFY_ALL_PASS -- 21/21 stages passed all gates
 ```
 
 Anything other than `VERIFY_ALL_PASS` is a failure, and the script exits
@@ -90,6 +90,8 @@ bash tb/rv32i_regression/e2e.sh
 | 17 | `boot_rom_e2e.sh` | **Power-up end to end, golden ROM boot: one reset → empty IMEM → sweep → park** | `ROM_BOOT_E2E_PASS` |
 | 18 | `boot_flash_e2e.sh` | **Power-up end to end, SPI flash boot: one reset → empty IMEM → sweep → park** | `FLASH_BOOT_E2E_PASS` |
 | 19 | `boot_copy.sh` | Golden ROM copy on its own: every IMEM write checked with refused bus grants, against the gate table and a synchronous ROM model | `BOOT_COPY_ALL_PASS` |
+| 20 | `asic_top.sh` | **Chip top at TIA a1: firmware, digital and the behavioural AFE model into a tetrapolar load; reported impedance checked end to end** | `TB_ASIC_TOP: PASS` |
+| 21 | `asic_top_a2.sh` | Same at TIA a2: firmware rebuilt from `fw/` with `-DAGRIASIC_FW_TIA_CODE=1` (needs `riscv64-unknown-elf-gcc`); the bench fails if the switches are not `010` | `TB_ASIC_TOP: PASS` |
 
 `e2e.sh` is the one to run if you only run one — it exercises the real firmware
 against the real engine through the real bus. It preloads IMEM, though, so it

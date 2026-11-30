@@ -17,8 +17,12 @@ CC=riscv64-unknown-elf-gcc
 # was too small to be worth tabling; the 8-point one is not.
 FLAGS="-march=rv32imc_zicsr -mabi=ilp32 -Os -Wall -Wextra -Wno-array-bounds -ffreestanding -nostdlib -nodefaultlibs -fno-tree-loop-distribute-patterns -fno-jump-tables -fstack-usage"
 
+# FW_EXTRA_CFLAGS: optional, for variant images built OUTSIDE fw/ (a copy of
+# this directory), e.g. -DAGRIASIC_FW_TIA_CODE=1 from asic_top.sh a2. Never set
+# it for the committed image: everything below overwrites the files beside
+# this script.
 echo "=== compiling ==="
-$CC $FLAGS -T link.ld -Wl,-Map=agriasic_fw.map,--cref -o agriasic_fw.elf start.S fw.c
+$CC $FLAGS ${FW_EXTRA_CFLAGS:-} -T link.ld -Wl,-Map=agriasic_fw.map,--cref -o agriasic_fw.elf start.S fw.c
 
 echo "=== sections ==="
 riscv64-unknown-elf-size -A agriasic_fw.elf | head -12

@@ -78,6 +78,18 @@
 #define REG_AFE_CTRL     REG(0x3C) /* RW  [1:0] reserved (PGA gain is fixed in analog),
                                     *     [3:2] tia_rf, [5:4] amplitude, [15:8] mux_settle */
 
+/* TIA gain code written to AFE_CTRL[3:2]: 0 = a1 (17.06 kohm), 1 = a2
+   (38.41 kohm); 2 and 3 alias to a1 since a3 left the macro. The shipped
+   image is built with the default. tb/rv32i_regression/asic_top.sh a2 builds
+   with -DAGRIASIC_FW_TIA_CODE=1 so the chip-top bench can run the whole chain
+   at the other setting. */
+#ifndef AGRIASIC_FW_TIA_CODE
+#define AGRIASIC_FW_TIA_CODE 0
+#endif
+#if AGRIASIC_FW_TIA_CODE < 0 || AGRIASIC_FW_TIA_CODE > 3
+#error "AGRIASIC_FW_TIA_CODE is a 2-bit field; anything wider spills into the amplitude bits"
+#endif
+
 #define CTRL_START      (1 << 0)
 #define CTRL_ABORT      (1 << 1)
 #define CTRL_CLEAR_ERR  (1 << 7)
@@ -332,11 +344,12 @@ int main(void)
     REG_SETTLE    = 2;   /* settle periods after start/freq change (Rev 4.3 Phase 4) */
     REG_CONV      = 1;   /* SAR conversion latency in cycles */
 
-    /* Rev 5 analog front end: lowest PGA gain and TIA transimpedance, full
-       sine amplitude, 2 cycles of mux/S-H settling. These are the bring-up
-       defaults the bridge already resets to; written explicitly so the
-       firmware's assumption is visible rather than inherited. */
-    REG_AFE_CTRL  = (2 << 8) | (0 << 4) | (0 << 2) | 0;
+    /* Rev 5 analog front end: TIA gain AGRIASIC_FW_TIA_CODE (a1, the lower
+       transimpedance, unless overridden), full sine amplitude, 2 cycles of
+       mux/S-H settling. At the default these are the bring-up values the
+       bridge already resets to; written explicitly so the firmware's
+       assumption is visible rather than inherited. */
+    REG_AFE_CTRL  = (2 << 8) | (0 << 4) | (AGRIASIC_FW_TIA_CODE << 2) | 0;
 
     /* Sweep the frequency points, stopping early if a host abort cuts a run
        short. Stopping rather than continuing is deliberate: an abort is a

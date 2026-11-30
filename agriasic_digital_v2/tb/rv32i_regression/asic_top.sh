@@ -4,15 +4,44 @@
 # Behavioural AFE build. AGRIASIC_AFE_BEHAVIORAL selects the real-valued
 # model in rtl/analog/ and the real-valued analog ports on agriasic_asic_top;
 # the synthesis build defines nothing and uses lib/agriasic_afe_top.lib.
+#
+# Usage: asic_top.sh [a1|a2]
+#   a1 (default)  the committed firmware image, TIA code 0 -> switches 001
+#   a2            firmware rebuilt from fw/ with -DAGRIASIC_FW_TIA_CODE=1,
+#                 TIA code 1 -> switches 010. Needs riscv64-unknown-elf-gcc.
+# The bench is told which switch pattern to expect (+tia_rf) and fails if the
+# run was at any other, so a firmware build that silently kept code 0 cannot
+# pass as an a2 run.
 set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BASE="$(cd "$SCRIPT_DIR/../.." && pwd)"
-W="$HOME/agriasic_asic_top"
+SETTING="${1:-a1}"
+case "$SETTING" in
+  a1) TIA_CODE=0; TIA_RF=001; W="$HOME/agriasic_asic_top" ;;
+  a2) TIA_CODE=1; TIA_RF=010; W="$HOME/agriasic_asic_top_a2" ;;
+  *)  echo "usage: $0 [a1|a2]"; echo "TB_ASIC_TOP: FAIL (unknown setting '$SETTING')"; exit 2 ;;
+esac
+echo "=== TIA setting $SETTING: AFE_CTRL code $TIA_CODE, switches $TIA_RF ==="
 rm -rf "$W"; mkdir -p "$W"
 cd "$W"
 source "$SCRIPT_DIR/ibex_sources.sh"
 cp "$BASE/tb/tb_agriasic_asic_top.sv" .
-cp "$BASE/fw/agriasic_fw.hex" .
+if [ "$TIA_CODE" -eq 0 ]; then
+  cp "$BASE/fw/agriasic_fw.hex" .
+else
+  # Built in a copy of fw/: build.sh writes its outputs beside itself, and the
+  # committed image must not be touched.
+  mkdir fw_build
+  cp "$BASE/fw/start.S" "$BASE/fw/fw.c" "$BASE/fw/link.ld" \
+     "$BASE/fw/report_elf_memory.py" "$BASE/fw/build.sh" fw_build/
+  if ! FW_EXTRA_CFLAGS="-DAGRIASIC_FW_TIA_CODE=$TIA_CODE" bash fw_build/build.sh > fw_build/build.log 2>&1; then
+    tail -20 fw_build/build.log
+    echo "TB_ASIC_TOP: FAIL (firmware build for $SETTING)"
+    exit 1
+  fi
+  grep -E "^wrote agriasic_fw.hex" fw_build/build.log || true
+  cp fw_build/agriasic_fw.hex .
+fi
 cp "$BASE/rtl/"*.sv .
 cp "$BASE/rtl/ctrl/"*.sv .
 cp "$BASE/rtl/analog/"*.sv .
@@ -28,4 +57,4 @@ verilator --binary --timing --assert -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC
   tb_agriasic_asic_top.sv $AGRIASIC_RV32I_SOURCES \
   2>&1 | grep -E "^%(Error|Warning)|error:" | grep -vE "UNUSED(PARAM|SIGNAL)|DECLFILENAME|UNOPTFLAT" | head -20 || true
 echo "=== running ==="
-./obj_dir/sim_asic_top 2>&1 | tail -60
+./obj_dir/sim_asic_top +tia_rf=$TIA_RF 2>&1 | tail -60

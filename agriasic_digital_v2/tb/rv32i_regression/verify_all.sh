@@ -158,6 +158,12 @@ stage "18. POWER-UP END TO END, SPI FLASH BOOT (one reset: flash -> empty IMEM -
 stage "19. BOOT ROM COPY UNIT TEST (registered ROM word, refused grants, gate table and synchronous ROM)" \
   boot_copy.sh "^\[TB\] [AB] |BOOT_COPY_" 8 "BOOT_COPY_ALL_PASS"
 
+stage "20. CHIP TOP, TIA a1 (firmware + digital + behavioural AFE into a tetrapolar load; end-to-end impedance at 10 MHz / 1 MHz / 312.5 kHz)" \
+  asic_top.sh "^=== TIA|  N=|  codes:|^ok  :|^FAIL|TB_ASIC_TOP" 18 "TB_ASIC_TOP: PASS"
+
+stage "21. CHIP TOP, TIA a2 (firmware rebuilt with gain code 1; same checks at 38.41 kohm)" \
+  asic_top_a2.sh "^=== TIA|  N=|  codes:|^ok  :|^FAIL|TB_ASIC_TOP" 18 "TB_ASIC_TOP: PASS"
+
 _hdr "SUMMARY"
 TOTAL=$((PASSED + ${#FAILED[@]}))
 if [ ${#FAILED[@]} -eq 0 ]; then

@@ -2,21 +2,22 @@
 // LINT-ONLY STAND-INS for the library cells agriasic_chip_top instantiates.
 //
 // These are NOT the TSMC models. They are written in this repository from the
-// cell and pin names in the LEF only, so that agriasic_chip_top can be
+// cell and pin names only, so that agriasic_chip_top can be
 // elaborated and linted off Betty (tb/rv32i_regression/lint_chip_top.sh).
 // The behaviour is the minimum needed to check connectivity and direction:
 //   digital pad   PAD = OEN ? 'z : I;  C = PAD & IE   (DS and PE ignored)
 //   analog pad    one inout pin, AIO
-//   supply / cut  the LEF's supply pin as an inout, never driven
+// Port names and directions match the library Verilog models (tph018nv3_sl
+// and tcb018gbwp7t, checked on Betty 2026-12-03).
 // Never put this file in a synthesis, P&R or gate-level simulation filelist:
-// the real cells come from tpd018nv, tpa018nv and tcb018gbwp7t on Betty.
+// the real cells come from tph018nv3_sl and tcb018gbwp7t on Betty.
 //
 // Also here: a wire-port agriasic_afe_top for the non-behavioural build, where
 // the AFE is a .lib blackbox with no Verilog view.
 // -----------------------------------------------------------------------------
 `timescale 1ns / 1ns
 
-// ---- tpd018nv: bidirectional digital pads ------------------------------------
+// ---- tph018nv3_sl: bidirectional digital pads --------------------------------
 module PDDW0408SCDG (
   inout  wire PAD,
   input  wire I,
@@ -45,19 +46,11 @@ module PDDW0408CDG (
   wire unused_ok = &{1'b0, DS, PE};
 endmodule
 
-// ---- tpd018nv: supply pads ---------------------------------------------------
-module PVDD1CDG (inout wire VDD);    endmodule   // core VDD
-module PVSS1CDG (inout wire VSS);    endmodule   // core VSS
-module PVDD2CDG (inout wire VDDPST); endmodule   // I/O VDD
-module PVSS2CDG (inout wire VSSPST); endmodule   // I/O VSS
-module PVDD2POC (inout wire VDDPST); endmodule   // I/O VDD with power-on control
+// ---- tph018nv3_sl: analog I/O cell at core voltage (1.8 V analog domain) -----
+module PDB3AC (inout wire AIO); endmodule
 
-// ---- tpa018nv: 1.8 V analog domain -------------------------------------------
-module PDB3AC  (inout wire AIO);                    endmodule
-module PVDD3AC (inout wire AVDD, inout wire TACVDD); endmodule
-module PVSS3AC (inout wire AVSS);                   endmodule
-module PCLAMP  (inout wire VDDESD, inout wire VSSESD); endmodule
-module PRCUTA;                                      endmodule
+// The supply, POC, cut and clamp cells have no stand-ins: they are
+// physical-only, created by the I/O file and the floorplan, never in the RTL.
 
 // ---- tcb018gbwp7t ------------------------------------------------------------
 module INVD1BWP7T (input wire I, output wire ZN);

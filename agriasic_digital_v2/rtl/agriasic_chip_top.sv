@@ -1,14 +1,28 @@
 // -----------------------------------------------------------------------------
 // Module: agriasic_chip_top
 // Purpose:
-//   Pad-level chip top: the pad ring around agriasic_asic_top. Every off-chip
-//   signal of agriasic_asic_top passes through exactly one TSMC I/O cell here,
-//   and every port of this module is a bond pad.
+//   Pad-level chip top: the signal pads of the pad ring around
+//   agriasic_asic_top. Every off-chip signal of agriasic_asic_top passes
+//   through exactly one TSMC I/O cell here, and every port of this module is
+//   a signal bond pad.
 //
-// PAD ORDER (draft 2026-12-03, under review with the analog team). The ring
-// cells below are written in clockwise ring order, from the north-west
-// corner, and the Innovus I/O file must list the same instances in the same
-// order. The pads are grouped by interface:
+// SIGNAL PADS ONLY. RTL has no power nets, so the cells that only carry
+// supply are physical-only and are not in this file:
+//   supply pads (VDD, VSS, VDDIO, VSSIO, POC, VDDA, VSSA), PRCUTA cut cells
+//   and PCORNER corners    created by the Innovus I/O file
+//   PCLAMPAC               the ESD clamp for the VDDA/VSSA pair, added in the
+//                          floorplan inside the ring between those two pads
+//                          and wired to them in METAL3
+//   I/O fillers            addIoFiller
+//   tpb018v bond pads      placed over each I/O cell
+// Innovus connects their supply pins, and the AFE's vdda_i / vssa_i, with
+// globalNetConnect. That is also why afe_vdda_i and afe_vssa_i are left open
+// on u_core below: they are power pins in lib/agriasic_afe_top.lib.
+//
+// PAD ORDER (draft 2026-12-03, under review with the analog team). The pads
+// below are written in clockwise ring order from the north-west corner; the
+// I/O file lists the same instances in the same order, with the physical-only
+// supply and cut cells between them. The pads are grouped by interface:
 //   north  SPI flash, then boot select and boot fail
 //   east   the 1.8 V analog section, on the side next to the AFE, between
 //          two PRCUTA cut cells with a core VDD pad outside each
@@ -21,14 +35,13 @@
 // constants on pad control pins, and one standard-cell inverter. No logic.
 //
 // LIBRARIES (TSMC 0.18 um, TSMCHOME/digital on Betty)
-//   tpd018nv      digital I/O, 1.8 V core / 3.3 V I/O:
-//                 PDDW0408SCDG, PDDW0408CDG, PVDD1CDG, PVSS1CDG, PVDD2CDG,
-//                 PVSS2CDG, PVDD2POC
-//   tpa018nv      analog I/O, 1.8 V analog domain:
-//                 PDB3AC, PVDD3AC, PVSS3AC, PCLAMP, PRCUTA
-//   tcb018gbwp7t  INVD1BWP7T, the MISO output-enable inversion
-// Physical-only cells are not instantiated here: the PCORNER corners (created
-// by the I/O file), the I/O fillers (addIoFiller) and the tpb018v bond pads.
+//   tph018nv3_sl  standard I/O, digital and analog pads in one library
+//                 (release 280b; 1.8 V core, 3.3 V I/O):
+//                 PDDW0408SCDG, PDDW0408CDG  digital I/O
+//                 PDB3AC                     analog I/O at core voltage, for
+//                                            the 1.8 V analog domain
+//   tcb018gbwp7t  INVD1BWP7T: the MISO output-enable inversion
+//   tpb018v       bond pads, over each I/O cell (physical only)
 //
 // DIGITAL PADS. PDDW0408[S]CDG pins: I, OEN, IE, DS, PE in; C out; PAD inout.
 //   input pad   OEN = 1, IE = 1, I = 0; C drives the core
@@ -36,15 +49,13 @@
 //   MISO        OEN = ~gpio_spi_miso_oe_o, so the pad drives only while the
 //               host selects this chip
 //   DS = 0 and PE = 0 (pull resistor off) on every pad. Both are placeholders
-//   until the drive strengths and pulls are chosen from the tpd018nv databook.
+//   until the drive strengths and pulls are chosen from the tph018nv3_sl
+//   databook.
 //   CLK uses the non-Schmitt PDDW0408CDG; every other pad the Schmitt-trigger
 //   PDDW0408SCDG. The constants become tie cells (addTieHiLo) in Innovus.
 //
-// POWER AND CUT CELLS. The digital supply pads' pins are left unconnected:
-// Innovus connects them with globalNetConnect, like every other power pin. The
-// analog supply pads drive the AFE's VDDA and VSSA nets, and PCLAMP sits
-// across them. Check in the tpa018nv databook that PVDD3AC's AVDD and TACVDD
-// are one node; chip-level LVS will flag it if not.
+// ANALOG PADS. PDB3AC has one pin, AIO: the bond pad and the AFE pin are the
+// same net.
 //
 // NOT FOR THE BEHAVIOURAL AFE BUILD. The analog nets here are wires; the
 // real-valued model selected by AGRIASIC_AFE_BEHAVIORAL cannot pass through a
@@ -99,9 +110,6 @@ module agriasic_chip_top (
   wire gpio_spi_sclk_i, gpio_spi_cs_n_i, gpio_spi_mosi_i, gpio_spi_miso_o, gpio_spi_miso_oe_o;
   wire spi_miso_oen;   // active-low output enable for the MISO pad
 
-  // Analog pads have one pin (AIO): the bond pad and the core side are the same net.
-  wire afe_vdda_i, afe_vssa_i;
-
   // ---------------------------------------------------------------------------
   // The core: digital block and AFE macro. Default parameters only, as
   // asic-top/scripts/gen_top.py requires.
@@ -135,8 +143,8 @@ module agriasic_chip_top (
     .afe_e3_sense_i          (pad_e3),
     .afe_e4_iin_i            (pad_e4),
     .afe_vin_t_i             (pad_vin_t),
-    .afe_vdda_i              (afe_vdda_i),
-    .afe_vssa_i              (afe_vssa_i),
+    .afe_vdda_i              (),          // power pin: globalNetConnect to VDDA
+    .afe_vssa_i              (),          // power pin: globalNetConnect to VSSA
     .afe_vrefh_i             (pad_vrefh),
     .afe_vrefl_i             (pad_vrefl),
     .afe_vcm_i               (pad_vcm),
@@ -160,64 +168,43 @@ module agriasic_chip_top (
   // ===========================================================================
   // North side, west to east
   // ===========================================================================
-  PVDD2CDG     u_pwr_vddio_n1 ();
   PDDW0408SCDG u_pad_f_cs   (.PAD(pad_flash_cs_n), .C(),                  .I(gpio_flash_cs_n_o), .OEN(1'b0), .IE(1'b0), .DS(1'b0), .PE(1'b0));
   PDDW0408SCDG u_pad_f_sck  (.PAD(pad_flash_sck),  .C(),                  .I(gpio_flash_sck_o),  .OEN(1'b0), .IE(1'b0), .DS(1'b0), .PE(1'b0));
   PDDW0408SCDG u_pad_f_mosi (.PAD(pad_flash_mosi), .C(),                  .I(gpio_flash_mosi_o), .OEN(1'b0), .IE(1'b0), .DS(1'b0), .PE(1'b0));
   PDDW0408SCDG u_pad_f_miso (.PAD(pad_flash_miso), .C(gpio_flash_miso_i), .I(1'b0),              .OEN(1'b1), .IE(1'b1), .DS(1'b0), .PE(1'b0));
-  PVSS2CDG     u_pwr_vssio_n1 ();
   PDDW0408SCDG u_pad_b_sel  (.PAD(pad_boot_sel),   .C(gpio_boot_sel_i),   .I(1'b0),              .OEN(1'b1), .IE(1'b1), .DS(1'b0), .PE(1'b0));
   PDDW0408SCDG u_pad_b_fail (.PAD(pad_boot_fail),  .C(),                  .I(gpio_boot_fail_o),  .OEN(1'b0), .IE(1'b0), .DS(1'b0), .PE(1'b0));
-  PVSS1CDG     u_pwr_vss_n1 ();
 
   // ===========================================================================
-  // East side, north to south: the 1.8 V analog section between two cut cells,
-  // with a core supply pad outside each cut on the digital side.
+  // East side, north to south: the 1.8 V analog signal pads
   // ===========================================================================
-  PVDD1CDG u_pwr_vdd_e1 ();
-  PRCUTA   u_cut_e1     ();
-  PDB3AC   u_pad_vin_t  (.AIO(pad_vin_t));
-  PDB3AC   u_pad_vrefh  (.AIO(pad_vrefh));
-  PDB3AC   u_pad_vrefl  (.AIO(pad_vrefl));
-  PDB3AC   u_pad_e1     (.AIO(pad_e1));
-  PDB3AC   u_pad_e2     (.AIO(pad_e2));
-  PDB3AC   u_pad_e3     (.AIO(pad_e3));
-  PDB3AC   u_pad_e4     (.AIO(pad_e4));
-  PVDD3AC  u_pad_vdda   (.AVDD(afe_vdda_i), .TACVDD(afe_vdda_i));
-  PVSS3AC  u_pad_vssa   (.AVSS(afe_vssa_i));
-  PDB3AC   u_pad_vcm    (.AIO(pad_vcm));
-  PDB3AC   u_pad_ibias  (.AIO(pad_ibias));
-  PRCUTA   u_cut_e2     ();
-  PVDD1CDG u_pwr_vdd_e2 ();
-
-  // ESD clamp for the 1.8 V analog domain. Placed inside the ring between the
-  // VDDA and VSSA bond pads and wired to them in METAL3 (floorplan, not the
-  // I/O file).
-  PCLAMP u_pclamp (.VDDESD(afe_vdda_i), .VSSESD(afe_vssa_i));
+  PDB3AC u_pad_vin_t (.AIO(pad_vin_t));
+  PDB3AC u_pad_vrefh (.AIO(pad_vrefh));
+  PDB3AC u_pad_vrefl (.AIO(pad_vrefl));
+  PDB3AC u_pad_e1    (.AIO(pad_e1));
+  PDB3AC u_pad_e2    (.AIO(pad_e2));
+  PDB3AC u_pad_e3    (.AIO(pad_e3));
+  PDB3AC u_pad_e4    (.AIO(pad_e4));
+  PDB3AC u_pad_vcm   (.AIO(pad_vcm));
+  PDB3AC u_pad_ibias (.AIO(pad_ibias));
 
   // ===========================================================================
   // South side, east to west
   // ===========================================================================
-  PVDD2POC     u_pwr_poc_s1   ();
-  PVDD2CDG     u_pwr_vddio_s1 ();
   PDDW0408SCDG u_pad_tck  (.PAD(pad_jtag_tck),    .C(gpio_jtag_tck_i),   .I(1'b0),            .OEN(1'b1), .IE(1'b1), .DS(1'b0), .PE(1'b0));
   PDDW0408SCDG u_pad_tms  (.PAD(pad_jtag_tms),    .C(gpio_jtag_tms_i),   .I(1'b0),            .OEN(1'b1), .IE(1'b1), .DS(1'b0), .PE(1'b0));
   PDDW0408SCDG u_pad_tdi  (.PAD(pad_jtag_tdi),    .C(gpio_jtag_tdi_i),   .I(1'b0),            .OEN(1'b1), .IE(1'b1), .DS(1'b0), .PE(1'b0));
   PDDW0408SCDG u_pad_tdo  (.PAD(pad_jtag_tdo),    .C(),                  .I(gpio_jtag_tdo_o), .OEN(1'b0), .IE(1'b0), .DS(1'b0), .PE(1'b0));
   PDDW0408SCDG u_pad_trst (.PAD(pad_jtag_trst_n), .C(gpio_jtag_trst_ni), .I(1'b0),            .OEN(1'b1), .IE(1'b1), .DS(1'b0), .PE(1'b0));
-  PVSS2CDG     u_pwr_vssio_s1 ();
 
   // ===========================================================================
   // West side, south to north
   // ===========================================================================
-  PVDD2CDG     u_pwr_vddio_w1 ();
   PDDW0408SCDG u_pad_s_sck  (.PAD(pad_spi_sclk), .C(gpio_spi_sclk_i), .I(1'b0),            .OEN(1'b1),         .IE(1'b1), .DS(1'b0), .PE(1'b0));
   PDDW0408SCDG u_pad_s_cs   (.PAD(pad_spi_cs_n), .C(gpio_spi_cs_n_i), .I(1'b0),            .OEN(1'b1),         .IE(1'b1), .DS(1'b0), .PE(1'b0));
   PDDW0408SCDG u_pad_s_mosi (.PAD(pad_spi_mosi), .C(gpio_spi_mosi_i), .I(1'b0),            .OEN(1'b1),         .IE(1'b1), .DS(1'b0), .PE(1'b0));
   PDDW0408SCDG u_pad_s_miso (.PAD(pad_spi_miso), .C(),                .I(gpio_spi_miso_o), .OEN(spi_miso_oen), .IE(1'b0), .DS(1'b0), .PE(1'b0));
-  PVSS2CDG     u_pwr_vssio_w1 ();
   PDDW0408CDG  u_pad_clk    (.PAD(pad_clk),      .C(clk),             .I(1'b0),            .OEN(1'b1),         .IE(1'b1), .DS(1'b0), .PE(1'b0));
-  PVSS1CDG     u_pwr_vss_w1 ();
   PDDW0408SCDG u_pad_rst    (.PAD(pad_rst_n),    .C(rst_n),           .I(1'b0),            .OEN(1'b1),         .IE(1'b1), .DS(1'b0), .PE(1'b0));
   PDDW0408SCDG u_pad_start  (.PAD(pad_start),    .C(gpio_start_i),    .I(1'b0),            .OEN(1'b1),         .IE(1'b1), .DS(1'b0), .PE(1'b0));
 

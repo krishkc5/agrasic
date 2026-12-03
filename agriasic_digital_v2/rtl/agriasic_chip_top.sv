@@ -3,10 +3,19 @@
 // Purpose:
 //   Pad-level chip top: the pad ring around agriasic_asic_top. Every off-chip
 //   signal of agriasic_asic_top passes through exactly one TSMC I/O cell here,
-//   and every port of this module is a bond pad. The pad order, and why, is in
-//   docs/integration/pad_ring/README.md (draft 2026-12-03, under review);
-//   docs/integration/pad_ring/make_pad_ring.py checks this file against that
-//   order and writes the Innovus I/O file from it.
+//   and every port of this module is a bond pad.
+//
+// PAD ORDER (draft 2026-12-03, under review with the analog team). The ring
+// cells below are written in clockwise ring order, from the north-west
+// corner, and the Innovus I/O file must list the same instances in the same
+// order. The pads are grouped by interface:
+//   north  SPI flash, then boot select and boot fail
+//   east   the 1.8 V analog section, on the side next to the AFE, between
+//          two PRCUTA cut cells with a core VDD pad outside each
+//   south  JTAG
+//   west   host SPI, then clock, reset and start. The clock is on the side
+//          opposite the analog section, between two ground pads.
+// Each digital side has its own I/O supply pair (VDDIO/VSSIO).
 //
 // STRUCTURAL ONLY: pad instances, the nets between them and agriasic_asic_top,
 // constants on pad control pins, and one standard-cell inverter. No logic.

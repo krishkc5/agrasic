@@ -239,6 +239,16 @@ module agriasic_spi_boot #(
     S_ROM     = 4'd10   // shadow-load the golden ROM into IMEM
   } state_e;
 
+  // The boot FSM drives the flash pins in every state but DONE/FAIL/SKIP,
+  // and holds CS_N low from the command through the last payload write.
+  function automatic logic boot_owns_in(input state_e s);
+    return (s != S_DONE) && (s != S_FAIL) && (s != S_SKIP);
+  endfunction
+  function automatic logic boot_cs_low_in(input state_e s);
+    return (s == S_CMD) || (s == S_HDR) || (s == S_CHECK) ||
+           (s == S_DATA) || (s == S_WRITE);
+  endfunction
+
   state_e      state_q, state_d;
   logic [2:0]  err_q, err_d;
   logic [19:0] delay_q;
@@ -257,12 +267,11 @@ module agriasic_spi_boot #(
   logic        strap_q;                     // boot_sel_i latched at reset release
   logic        strap_valid_q;               // strap_q holds a real sample
   logic [1:0]  source_q;                    // what the last boot actually used
-  logic        boot_cs_n;
   logic        boot_start;
   logic [7:0]  boot_tx;
   logic        boot_owns;                    // engine/pins belong to the boot FSM
 
-  wire in_boot = (state_q != S_DONE) && (state_q != S_FAIL) && (state_q != S_SKIP);
+  wire in_boot = boot_owns_in(state_q);
   assign boot_owns = in_boot;
 
   // --------------------------------------------------------------------------
@@ -304,7 +313,6 @@ module agriasic_spi_boot #(
   always_comb begin
     state_d    = state_q;
     err_d      = err_q;
-    boot_cs_n  = 1'b1;
     boot_start = 1'b0;
     boot_tx    = 8'h00;
     bus_req_o  = 1'b0;
@@ -340,14 +348,12 @@ module agriasic_spi_boot #(
       end
 
       S_CMD: begin
-        boot_cs_n = 1'b0;
         boot_tx   = cmd_byte(byte_idx_q);
         if (!eng_busy && !eng_done) boot_start = 1'b1;
         if (eng_done && byte_idx_q == 5'd3) state_d = S_HDR;
       end
 
       S_HDR: begin
-        boot_cs_n = 1'b0;
         if (!eng_busy && !eng_done) boot_start = 1'b1;
         if (eng_done) begin
           // byte_idx_q counts 0..15 within the header; little-endian words
@@ -357,7 +363,6 @@ module agriasic_spi_boot #(
       end
 
       S_CHECK: begin
-        boot_cs_n = 1'b0;
         if (hdr_q[0] != MAGIC) begin
           err_d = 3'd1; state_d = S_FAIL;
         end else if (hdr_q[1] == 32'd0 || hdr_q[1] > IMEM_BYTES || hdr_q[1][1:0] != 2'b00) begin
@@ -368,13 +373,11 @@ module agriasic_spi_boot #(
       end
 
       S_DATA: begin
-        boot_cs_n = 1'b0;
         if (!eng_busy && !eng_done) boot_start = 1'b1;
         if (eng_done && off_q[1:0] == 2'b11) state_d = S_WRITE;
       end
 
       S_WRITE: begin
-        boot_cs_n = 1'b0;
         bus_req_o = 1'b1;
         if (bus_gnt_i) begin
           state_d = (off_q == length_q) ? S_VERIFY : S_DATA;
@@ -522,13 +525,13 @@ module agriasic_spi_boot #(
   assign bus_wdata_o = word_q;
 
   assign fw_valid_o  = fw_valid_q;
-  assign boot_fail_o = (state_q == S_FAIL);
 
   // --------------------------------------------------------------------------
   // Firmware-owned SPI peripheral (after boot)
   // --------------------------------------------------------------------------
   logic        fw_cs_n_q;
   logic [7:0]  fw_div_q;
+  wire         fw_cs_n_d = spi_ctrl_we_i ? spi_ctrl_wdata_i[0] : fw_cs_n_q;
 
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -540,11 +543,37 @@ module agriasic_spi_boot #(
     end
   end
 
-  // Engine / pin ownership mux
+  // Engine ownership mux
   assign eng_start  = boot_owns ? boot_start : (spi_data_we_i && !eng_busy);
   assign eng_tx     = boot_owns ? boot_tx    : spi_data_wdata_i;
   assign eng_div    = boot_owns ? BOOT_CLK_DIV : fw_div_q;
-  assign spi_cs_n_o = boot_owns ? boot_cs_n  : fw_cs_n_q;
+
+  // --------------------------------------------------------------------------
+  // Flash CS_N and boot_fail pins: straight from flops
+  // --------------------------------------------------------------------------
+  // Both are decodes of the FSM state, and a state change can flip several
+  // bits at once (S_CMD -> S_HDR is 0001 -> 0010, S_CHECK -> S_DATA is
+  // 0011 -> 0100), so a combinational decode can glitch at the pad. A CS_N
+  // spike in the middle of a read deselects the flash and ends the READ.
+  // Each flop loads the value the decode is about to take (from state_d and
+  // the next fw_cs_n_q), so the pins change on the same clock edge as
+  // state_q, as the old decode did: CS_N still falls (div+2) clk before the
+  // first SCK rise. Only the glitch is gone.
+  logic spi_cs_n_q;
+  logic boot_fail_q;
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      spi_cs_n_q  <= 1'b1;
+      boot_fail_q <= 1'b0;
+    end else begin
+      spi_cs_n_q  <= boot_owns_in(state_d) ? !boot_cs_low_in(state_d) : fw_cs_n_d;
+      boot_fail_q <= (state_d == S_FAIL);
+    end
+  end
+
+  assign spi_cs_n_o  = spi_cs_n_q;
+  assign boot_fail_o = boot_fail_q;
 
   // Register read-back
   assign boot_status_o = {hdr_q[2][15:0], 2'd0, source_q, in_boot,

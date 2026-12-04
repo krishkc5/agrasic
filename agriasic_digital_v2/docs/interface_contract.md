@@ -476,10 +476,10 @@ file.
 |---|---|---|
 | `gpio_boot_sel_i` | in | Strap, sampled once on the first cycle out of reset. **0 (default): shadow-load the on-die golden boot ROM into IMEM** -- no flash needed. 1: load from external SPI flash instead. `BOOT_CTRL` overrides either way. |
 | `gpio_flash_sck_o` | out | SPI mode 0 clock, clk/16 during boot (10 MHz at 160 MHz); firmware-selectable afterwards. |
-| `gpio_flash_cs_n_o` | out | Active-low chip select. |
+| `gpio_flash_cs_n_o` | out | Active-low chip select. Straight from a flop, so it cannot glitch while the boot FSM changes state. |
 | `gpio_flash_mosi_o` | out | Master out. |
 | `gpio_flash_miso_i` | in | Master in. |
-| `gpio_boot_fail_o` | out | High when the boot FSM ended in FAIL (also `BOOT_STATUS[10]`). |
+| `gpio_boot_fail_o` | out | High when the boot FSM ended in FAIL (also `BOOT_STATUS[10]`). Straight from a flop, like CS_N. |
 
 Flash image at address 0, little-endian words: `0x41475241` ("AGRA"),
 payload length (bytes, multiple of 4, <= 4096), version, CRC-32 (zlib) of the

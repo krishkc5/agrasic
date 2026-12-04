@@ -36,7 +36,7 @@
 //
 // LIBRARIES (TSMC 0.18 um, TSMCHOME/digital on Betty)
 //   tph018nv3_sl  standard I/O, digital and analog pads in one library
-//                 (release 280b; 1.8 V core, 3.3 V I/O):
+//                 (release 280b; 1.8 V core and 1.8 V I/O):
 //                 PDDW0408SCDG, PDDW0408CDG  digital I/O
 //                 PDB3AC                     analog I/O at core voltage, for
 //                                            the 1.8 V analog domain

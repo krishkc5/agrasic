@@ -69,6 +69,7 @@ module agriasic_digital_top #(
   logic                 sar_overrange;
   logic [3:0]           exc_phase_index;
   logic                 exc_period_tick;
+  logic                 exc_sample_point;
   logic                 sample_req;
   logic                 take_sample;
   logic [1:0]           channel;
@@ -86,7 +87,8 @@ module agriasic_digital_top #(
     .amplitude_i    (cfg_amplitude_i),
     .sine_code_o    (afe_sine_code_o),
     .phase_index_o  (exc_phase_index),
-    .period_tick_o  (exc_period_tick)
+    .period_tick_o  (exc_period_tick),
+    .sample_point_o (exc_sample_point)
   );
 
   // SAR control: runs the bit-trial search against the analog comparator.
@@ -125,6 +127,7 @@ module agriasic_digital_top #(
     .settle_cycles_i (cfg_settle_cycles_i),
     .phase_index_i   (exc_phase_index),
     .period_tick_i   (exc_period_tick),
+    .sample_point_i  (exc_sample_point),
     .sar_done_i      (sample_done),
     .abort_i         (abort_i),
     .sar_overrange_i (sar_overrange),

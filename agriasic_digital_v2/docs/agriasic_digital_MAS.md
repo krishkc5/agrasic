@@ -426,10 +426,12 @@ set a frequency, only discover one. As implemented now:
   master clock — it never waits on the FSM for anything.
 - It exports a **16-state phase counter** (`phase_index_o[3:0]`) to the FSM,
   free-running 0-15 in lockstep with the divider.
-- The FSM (`measurement_fsm`) strobes the sampler the cycle the counter
-  matches the phase it wants — **four** phase indices now (0, 4, 8, 12 —
+- The FSM (`measurement_fsm`) strobes the sampler when the counter matches
+  the phase it wants — **four** phase indices now (0, 4, 8, 12 —
   0/90/180/270 degrees, Phase 5), not two — it no longer commands anything,
-  it only watches.
+  it only watches. Since 2026-12-12 it strobes in the **middle** of that
+  phase state, on `excitation_ctrl`'s `sample_point_o` (divider count
+  (N−1)/2), not on its first cycle: see GAP-7 below.
 
 ```text
 f_exc = f_clk / (16 * N),   f_clk = 160 MHz
@@ -2823,6 +2825,18 @@ opposite of what the original entry warns about. Anyone budgeting analog
 settling from the text below will budget the wrong channel. The fix, if one is
 needed, is still cheap in RTL (sample a phase index or two later), but it must
 be decided once and deliberately because it moves every testbench target.
+
+**Resolved 2026-12-12, in time rather than in phase index.** With the
+post-extraction AFE in the chip-top bench, strobing on the first cycle of
+each phase state measured the impedance phase −21.6° off at 312.5 kHz: the
+strobe landed one clock after the code step, before the electrode load had
+settled, and the voltage and current channels were caught at different
+points of their step responses (`docs/analog_integration_gaps.md`, A12). The
+strobe now waits for `sample_point_o`, high once per state at divider count
+(N−1)/2, so the hold freezes in the middle of the state. The phase indices
+are unchanged (still 0/4/8/12), so no testbench target moved; only the
+instant within the state did. At N = 1 a state is one clock and nothing
+changes.
 
 *Original Rev 4.3 entry, superseded:*
 

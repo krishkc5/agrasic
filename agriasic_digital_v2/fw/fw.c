@@ -78,11 +78,11 @@
 #define REG_AFE_CTRL     REG(0x3C) /* RW  [1:0] reserved (PGA gain is fixed in analog),
                                     *     [3:2] tia_rf, [5:4] amplitude, [15:8] mux_settle */
 
-/* TIA gain code written to AFE_CTRL[3:2]: 0 = a1 (17.06 kohm), 1 = a2
-   (38.41 kohm); 2 and 3 alias to a1 since a3 left the macro. The shipped
-   image is built with the default. tb/rv32i_regression/asic_top.sh a2 builds
-   with -DAGRIASIC_FW_TIA_CODE=1 so the chip-top bench can run the whole chain
-   at the other setting. */
+/* TIA gain code written to AFE_CTRL[3:2]: 0 = a1 (13.18 kohm), 1 = a2
+   (30.20 kohm), 2 = a3 (80.35 kohm); 3 aliases to a1. The shipped image is
+   built with the default. tb/rv32i_regression/asic_top.sh a2 / a3 build with
+   -DAGRIASIC_FW_TIA_CODE=1 / 2 so the chip-top bench can run the whole chain
+   at the other settings. */
 #ifndef AGRIASIC_FW_TIA_CODE
 #define AGRIASIC_FW_TIA_CODE 0
 #endif

@@ -514,12 +514,12 @@ off-chip in a test configuration.
 |---|---|---|
 | `afe_sine_code_o[7:0]` | out | Sine DAC code, offset binary, mid-code 128 = VCM (0.9 V). 16-point cosine, one code per phase state. Registered and glitch-free: changes only on a phase step, or one cycle after the excitation is enabled, disabled or its amplitude changes. |
 | `afe_mux_sel_o[1:0]` | out | Analog mux: 0 = dV (differential PGA on E2/E3), 1 = return current (TIA on E4). Stable for the whole conversion. |
-| `afe_sample_o` | out | Track-and-hold strobe. Fires ONCE per phase point and freezes **both** channels' S/H simultaneously. |
+| `afe_sample_o` | out | Track-and-hold strobe. Fires ONCE per phase point and freezes **both** channels' S/H simultaneously. Since 2026-12-12 it rises in the **middle** of the target phase state ((N−1)/2 + 1 clocks after the sine code steps; one clock at N = 1), not one clock after the step. |
 | `afe_adc_enable_o` | out | High for the duration of each conversion (comparator bias/power gate). |
 | `afe_adc_dac_o[7:0]` | out | SAR trial code to the ADC's internal DAC. Registered: changes once per trial and is then stable for at least `REG_CONV + 3` clk cycles. |
 | `afe_adc_comp_i` | in | One comparator decision: 1 = input >= trial code. Timed, unsynchronized — `REG_CONV` must cover regeneration at the worst corner. |
 | `afe_conv_start_o` | out | One-cycle pulse marking the start of each conversion, issued **after** the `mux_settle` wait rather than at request acceptance, so it lands once the mux and S/H have settled onto the ADC input. One per conversion, so two per `afe_sample_o` strobe. |
-| `afe_tia_rf_o[2:0]` | out | TIA feedback resistor: **three switch wires**, bit 0 = a1, bit 1 = a2, bit 2 = a3 (bit order confirmed by analog 2026-11-22). **Two settings only** since a3's removal: `001` = a1, 17.06 kohm / 28.13 MHz; `010` = a2, 38.41 kohm / 20.6 MHz. `AFE_CTRL` codes 2 and 3 alias to `001`, so bit 2 is now a constant 0 — the wire stays so a third setting needs only a decode change. **RV32I top only** --- see the note above. |
+| `afe_tia_rf_o[2:0]` | out | TIA feedback resistor: **three switch wires**, bit 0 = a1, bit 1 = a2, bit 2 = a3 (bit order confirmed by analog 2026-11-22). **Three settings**, post-extraction 2026-12-12: `001` = a1, 13.18 kohm / 290.2 MHz; `010` = a2, 30.20 kohm / 32.5 MHz; `100` = a3, 80.35 kohm / 17.6 MHz. `AFE_CTRL` code 3 aliases to `001` (no switch combination is characterised). Bit 2 was a constant 0 from 2026-11-30 to 2026-12-12, while a3 was expected to be removed. **RV32I top only** --- see the note above. |
 
 **The differential PGA has a FIXED gain** and no digital control. In a
 voltage-driven tetrapolar measurement dV is a fixed fraction of the drive set by
@@ -529,15 +529,15 @@ carries it. `AFE_CTRL[1:0]` is reserved, reads 0.
 **Gain encoding.** The TIA control is a 2-bit code in `AFE_CTRL` decoded to three
 switch wires by `gain_decode` in `agriasic_rv32i_mmio.sv`, so the analog side
 needs no decoder and illegal switch combinations are unreachable. The register
-reads back the **code**, not the wires. Current mapping, *pending analog
-confirmation* -- that function is the only place to change it:
+reads back the **code**, not the wires. Current mapping (2026-12-12) --
+that function is the only place to change it:
 
 | Code | Wires | Meaning |
 |---|---|---|
-| 0 | `001` | switch 0 alone |
-| 1 | `010` | switch 1 alone |
-| 2 | `100` | switch 2 alone |
-| 3 | `111` | all three in parallel |
+| 0 | `001` | a1 alone, 13.18 kohm |
+| 1 | `010` | a2 alone, 30.20 kohm |
+| 2 | `100` | a3 alone, 80.35 kohm |
+| 3 | `001` | spare, aliased to a1 (no switch combination is characterised) |
 
 No code leaves a network fully open. That is deliberate: for the TIA an open
 feedback network has no DC path and the output rails, and the reset code is 0,

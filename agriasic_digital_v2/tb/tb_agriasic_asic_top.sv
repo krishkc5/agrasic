@@ -15,9 +15,12 @@
 //     accumulators, matches the impedance of the inner soil segment, at the
 //     first PointsChecked sweep points;
 //   * the TIA switches are at the pattern the run expects, +tia_rf=<bits>
-//     (default 001 = a1). asic_top.sh a2 rebuilds the firmware with gain
-//     code 1 and passes +tia_rf=010, so a build that silently kept code 0
-//     fails here instead of passing as a second a1 run.
+//     (default 001 = a1). asic_top.sh a2 / a3 rebuild the firmware with gain
+//     code 1 / 2 and pass +tia_rf=010 / 100, so a build that silently kept
+//     code 0 fails here instead of passing as a second a1 run.
+//
+// +load_scale=<k> (default 1) scales the electrode load for the higher-gain
+// settings; see the load below.
 //
 // Also reported, not gated: each channel's code range against the 26..230
 // fast-path target. GAP-A9 is a target, not a measured limit, so leaving it
@@ -28,8 +31,9 @@
 // system de-embeds exactly that off die. What remains is quantisation,
 // sampling of the 16-step excitation and the model's arithmetic, so the
 // tolerance below is for gross breakage, not a precision claim. The model is
-// the 2026-11-20 analog handoff: see rtl/analog/README.md for what it does
-// and does not represent.
+// the 2026-11-20 analog handoff carrying the 2026-12-12 post-extraction gains
+// from agriasic_afe_pkg: see rtl/analog/README.md for what it does and does
+// not represent.
 //
 // tb_agriasic_rv32i_e2e.sv remains the bench that checks exact accumulator
 // arithmetic, using a fixed-code ADC model.
@@ -66,31 +70,36 @@ module tb_agriasic_asic_top;
   // is exactly one segment's, whatever the contacts do -- which is the point
   // of measuring with four electrodes.
   //
-  // Sized for the AFE model's full scales at the firmware's settings (TIA
-  // code 001 = a1, full excitation amplitude). At a1's confirmed 17.06 kohm
-  // the current channel's full scale is 0.5 V / 17.06 kohm = 29.3 uA, and the
-  // 0.5 .. 1.3 V fast path (GAP-A9) binds first at 21.1 uA; this load peaks
-  // near 10.5 uA at 10 MHz, so it sits at half the usable range.
-  // Illustrative values, not a soil characterisation.
+  // The base values are sized for a1 at full excitation amplitude. A current
+  // into E4 RAISES the TIA output, so against the 0.5 .. 1.3 V fast path
+  // (GAP-A9) the upper side binds first. At a1 (13.18 kohm, output DC 0.932 V)
+  // that is 368 mV = 27.9 uA; this load peaks near 10.6 uA at 10 MHz, about
+  // 140 mV. Illustrative values, not a soil characterisation.
   //
-  // At a2 (38.41 kohm) the same load is TIGHT: the fast-path floor binds at
-  // 9.37 uA, and the 10 MHz point only stays inside it (lowest current code
-  // 28 against 26) because a2's 20.6 MHz pole scales it by 0.90 and the four
-  // sample phases miss the peak by another 0.95. Two codes is about 2 % of
-  // the swing, so a real E1 drive more than ~2 % above the model's +/-0.45 V
-  // placeholder (GAP-A5), or an output DC ~8 mV under 0.86 V, takes it out.
+  // SCALING. +load_scale=<k> multiplies every resistance by k and divides the
+  // capacitance by k. Every RC product -- SegRate, v_inf, dV and every phase
+  // below -- is unchanged, so the voltage channel sees exactly the same signal;
+  // only the current falls by k, and the soil segment's impedance rises by k.
+  // That is the situation the higher gain settings exist for: drier soil,
+  // higher impedance, less current. asic_top.sh runs
+  //   a1 at k = 1   ~140 mV peak of 368 mV up (a1, 13.18 kohm)
+  //   a2 at k = 2   ~155 mV peak of 319 mV up (a2, 30.20 kohm, DC 0.981 V)
+  //   a3 at k = 5   ~150 mV peak of 240 mV up (a3, 80.35 kohm, DC 1.06 V)
+  // so each setting is checked using about the same share of the converter.
+  // At k = 1, a2 would peak within a few codes of the fast-path ceiling and a3
+  // would clip at code 255; that is a property of the load, not of the chip.
   //
-  // RESIZED 2026-11-30, by 20x on every resistance with the capacitance
-  // divided by the same factor. That leaves every RC product -- and therefore
-  // SegRate, v_inf, dV and every phase below -- bit-identical, and scales ONLY
-  // the current. The previous values (1 kohm / 330 ohm / 150 pF) were sized to
-  // the 2026-11-20 handoff model's 1637 ohm, whose full scale was 305 uA. At
-  // the real transimpedance that load draws 7x full scale and the current path
-  // clips hard, which is a property of the load, not of the chip.
+  // History: resized 2026-11-30 by 20x the same way (from 1 kohm / 330 ohm /
+  // 150 pF, sized to the handoff model's 1637 ohm). The per-setting scale was
+  // added 2026-12-12 with a3's return and the post-extraction gains.
   // ---------------------------------------------------------------------------
-  localparam real ContactOhm = 2.0e4;
-  localparam real SoilSegOhm = 6.6e3;
-  localparam real SoilSegF   = 7.5e-12;
+  localparam real BaseContactOhm = 2.0e4;
+  localparam real BaseSoilSegOhm = 6.6e3;
+  localparam real BaseSoilSegF   = 7.5e-12;
+  int  load_scale = 1;                  // +load_scale=<k>, set before reset
+  real ContactOhm = BaseContactOhm;
+  real SoilSegOhm = BaseSoilSegOhm;
+  real SoilSegF   = BaseSoilSegF;
 
   real e1_drive;                        // from the chip
   real e2_sense, e3_sense, e4_iin;
@@ -102,8 +111,9 @@ module tb_agriasic_asic_top;
   // stepped exactly for an input held over the step.
   real v_seg = 0.0;
   real v_d, v_inf;
+  // Invariant under load_scale (k cancels), so it is taken from the base values.
   localparam real SegRate =
-      (3.0 / (2.0 * ContactOhm) + 1.0 / SoilSegOhm) / SoilSegF;   // 1/s
+      (3.0 / (2.0 * BaseContactOhm) + 1.0 / BaseSoilSegOhm) / BaseSoilSegF;   // 1/s
 
   initial begin
     e2_sense = VCM_NOM_V;
@@ -296,11 +306,12 @@ module tb_agriasic_asic_top;
   task automatic check_impedance(input int n_div);
     real f, w, wrc, zr, zi, a, b, er, ei, t, mr, mi, nr, ni, d, rt, tt, av, tv;
     real mag_err, ph_err;
-    // Current-path gain and pole for the TIA code the firmware selected. Two
-    // settings only since a3's removal, and the else arm matches the model's
-    // own fallback to a1 rather than inventing a third.
+    // Current-path gain and pole for the TIA code the firmware selected. The
+    // else arm matches the model's own fallback to a1.
     if (dut.afe_tia_rf == 3'b010) begin
       rt = dut.u_afe.chain.TIA_G_A2;  tt = dut.u_afe.chain.TIA_T_A2;
+    end else if (dut.afe_tia_rf == 3'b100) begin
+      rt = dut.u_afe.chain.TIA_G_A3;  tt = dut.u_afe.chain.TIA_T_A3;
     end else begin
       rt = dut.u_afe.chain.TIA_G_A1;  tt = dut.u_afe.chain.TIA_T_A1;
     end
@@ -379,6 +390,13 @@ module tb_agriasic_asic_top;
     // be driven high first, then reset asserted, then released.
     if (!$value$plusargs("tia_rf=%b", expect_tia_rf)) expect_tia_rf = 3'b001;
     $display("[TB] expecting TIA switches %b", expect_tia_rf);
+    if (!$value$plusargs("load_scale=%d", load_scale)) load_scale = 1;
+    if (load_scale < 1) load_scale = 1;
+    ContactOhm = BaseContactOhm * real'(load_scale);
+    SoilSegOhm = BaseSoilSegOhm * real'(load_scale);
+    SoilSegF   = BaseSoilSegF / real'(load_scale);
+    $display("[TB] load scale %0d: contacts %0.0f ohm, soil segment %0.0f ohm || %0.3f pF",
+             load_scale, ContactOhm, SoilSegOhm, SoilSegF * 1.0e12);
 
     rst_n   = 1'b1;
     start_i = 1'b1;

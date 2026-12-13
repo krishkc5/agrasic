@@ -17,7 +17,8 @@ simulation:
   previous model.
 - **A4 / A8**: superseded 2026-11-22. The handoff's two-equal-pole fit was
   ruled out by analog's measured phase, and its gains were wrong by more than
-  10×. Both now come from `agriasic_afe_pkg`. A4 is closed by a3's removal.
+  10×. Both now come from `agriasic_afe_pkg`, which since 2026-12-12 carries
+  the sensing block's post-extraction figures, a3 included.
 - **A5** is unchanged: ±0.45 V and 2 ns are still placeholders in the new
   model.
 - The previous model's live checks are gone. The chip-top bench now checks
@@ -33,14 +34,15 @@ tetrapolar)", and the model implements exactly those.
 | A1 | SAR reference pair undocumented | **Closed** 2026-11-19 |
 | A2 | S/H acquisition time constant inferred from a plot | Open |
 | A3 | Schematic pins with no counterpart on the boundary | **Closed** (interface), numbers provisional |
-| A4 | TIA gain code 3 never characterised | **Closed** 2026-11-30 — code retired |
+| A4 | TIA gain code 3 never characterised | **Closed** 2026-11-30 — code retired (still aliased to a1 after a3's return) |
 | A5 | E1 drive excursion unspecified | Open |
 | A6 | Hold release and acquisition window | **Closed** 2026-11-20 |
 | A7 | Temperature channel has no route to the converter | Open |
-| A8 | End-to-end current-path response after the restructure | **Partly answered** 2026-11-22; corner spread open |
+| A8 | End-to-end current-path response after the restructure | **Updated** 2026-12-12 with post-extraction magnitude; phase and corner spread open |
 | A9 | Fast-path window is narrower than the overrange flag | Open |
-| A10 | DC headroom at high gain | **Closed** 2026-11-22 |
+| A10 | DC headroom at high gain | **Closed** 2026-11-22; post-extraction DC now rises with gain, headroom still positive |
 | A11 | Hold droop over the 264 ns hold | Open, bounded |
+| A12 | The S/H strobe landed ~6 ns after the excitation step | **Closed** 2026-12-12 — strobe moved to mid-state |
 
 ---
 
@@ -138,6 +140,12 @@ sequencer. The new interface's offset is still being characterised.
 
 Closed 2026-11-30 by **retiring the code**, not by characterising it.
 
+**2026-12-12: a3 is back.** It stayed in the sensing layout, and the
+post-extraction results characterise it (98.1 dB, 17.6 MHz, output DC
+1.06 V), so `gain_decode` maps code 2 to `3'b100` again. Code 3 stays
+aliased to a1 for the reason below: no combination of switches has been
+characterised. The rest of this entry is the 2026-11-30 record.
+
 a3 is being removed from the macro, so `gain_decode` now aliases `AFE_CTRL`
 codes 2 and 3 to `3'b001` and there is no longer a reachable code without
 measured numbers behind it. `3'b100` had to go regardless: with a3 gone it
@@ -158,6 +166,33 @@ characterisation. The fix was to make it unreachable.
 ---
 
 ## A8 — end-to-end current-path response after the restructure — PARTLY ANSWERED
+
+**Post-extraction, 2026-12-12** (analog's layout with parasitics; magnitude
+plots, no phase reported). These are now the model's numbers:
+
+| | transimpedance | −3 dB | output DC | noise as reported |
+|---|---|---|---|---|
+| a1 (`001`) | 13.18 kΩ (82.4 dBΩ) | 290.2 MHz | 0.932 V | "0.3 pA IRIN over BW" |
+| a2 (`010`) | 30.20 kΩ (89.6 dBΩ) | 32.5 MHz | 0.981 V | "0.17 pA" |
+| a3 (`100`) | 80.35 kΩ (98.1 dBΩ) | 17.6 MHz | 1.06 V | "0.16 pA" |
+| voltage | 1.56 V/V (3.87 dB) | 664 MHz | 1.04 V | "0.15 uV IRVN over BW" |
+
+- **Gain range is back to 6.1× (0.78 decades)**, from 2.25×. The section
+  below on 0.35 decades is the two-setting record.
+- **a1 is not single-pole.** Its curve shelves from about 10 MHz down to
+  roughly 80 dB before rolling off; 290.2 MHz is where it finally crosses
+  −3 dB. The model's one pole there predicts −2.0° at 10 MHz, and the real
+  figure is probably larger. **Ask for phase at 10 MHz, 1 MHz and 312.5 kHz
+  per setting** — the off-die de-embedding needs phase, not just −3 dB.
+- **The noise units need confirming.** The reported figures sit below each
+  feedback resistor's own thermal noise density (1.12 / 0.74 / 0.45 pA/√Hz),
+  so they are neither an integrated current nor a density in the usual sense.
+  Recorded verbatim in the package; nothing in simulation reads them.
+- The voltage path's gain is 1.56×, not the 4.81× the handoff model ran with
+  until now, so the voltage channel uses about a third of the codes the model
+  used to show for the same drive (see A5).
+
+The 2026-11-22 schematic record follows.
 
 The restructure is done: lower feedback resistors plus a fixed-gain stage
 after the PGA, holding total transimpedance and closing A10 as a side effect.
@@ -239,6 +274,15 @@ factor, so every RC product and dV are unchanged and only the current scales.
 ---
 
 ## A10 — DC headroom at high gain — CLOSED
+
+**2026-12-12, post-extraction:** output DC now **rises with gain** — 0.932 /
+0.981 / 1.06 V for a1 / a2 / a3 (analog fixed a3's DC level after
+extraction). The "does not move with gain" diagnosis below was the schematic
+result and no longer describes the extracted circuit. Headroom is still
+positive at every setting; a current into E4 raises the output, so the
+**upper** edge of the 0.5–1.3 V fast path binds: 368 / 319 / 240 mV
+(94 / 82 / 61 LSB), or 27.9 / 10.6 / 2.99 µA of peak current. The chip-top
+bench scales its load 1× / 2× / 5× per setting to stay inside it.
 
 Closed 2026-11-22 by the A8 restructure. Output DC is **0.86 V at both
 settings** — 40 mV below VCM, against the 0.59 V that opened this gap.
@@ -324,6 +368,64 @@ confirmation rather than an analysis.**
 
 ---
 
+## A12 — the S/H strobe landed just after the excitation step — CLOSED
+
+Found and fixed 2026-12-12, when the post-extraction gains went into the
+model. Not an analog defect: it was the digital's strobe timing, and the
+faster post-extraction a1 stopped hiding it. The MAS had flagged the same
+risk in Phase 4 as GAP-7 and left it open pending analog settling numbers.
+
+`measurement_fsm` strobes both sample-and-holds on the **first** cycle that
+`phase_index` equals the target phase, about one clock (6 ns) after the sine
+code steps. The load has not settled by then. Through the resistive contacts
+the current jumps at once and overshoots, while the soil voltage follows with
+the network's own time constant (about 33 ns in the chip-top bench). Both
+channels are frozen at the same instant, but they are at different points of
+their step responses, and that shows up as a phase error in `Z = dV / I`.
+
+Chip-top bench, phase error against the soil segment (tolerance 10°):
+
+| | 10 MHz | 1 MHz | 312.5 kHz |
+|---|---|---|---|
+| a1, 2026-12-02 (schematic, 28 MHz TIA pole) | +1.4° | −4.3° | −9.4° |
+| a1, 2026-12-12 (post-extraction, 290 MHz) | +3.4° | −14.5° | **−21.6°** |
+| a2, 2026-12-12 (32.5 MHz, load 2×) | +0.8° | −4.5° | −9.3° |
+| a3, 2026-12-12 (17.6 MHz, load 5×) | +0.2° | −0.6° | −4.3° |
+
+A slow TIA smooths the current overshoot, which is why the old a1 and the new
+a2 and a3 stay inside the tolerance and the new a1 does not. A small model of
+the staircase, the load and the two poles reproduces the a1 rows to about
+1°. **The error does not shrink at lower frequencies.** It is set by the
+load's time constant against the 6 ns strobe delay, so for this load a1
+heads towards about −26° at every point below 100 kHz. Real soil has a time
+constant in the same range: ε/σ is tens of ns for dry soil.
+
+**Fix (digital, 2026-12-12):** strobe in the middle of the phase state
+instead of at its start. `excitation_ctrl` raises a registered
+`sample_point_o` once per state at divider count (N−1)/2, and
+`measurement_fsm` matches on the phase index **and** that flag. With
+`sar_controller`'s one-cycle register the hold freezes (N−1)/2 + 1 clocks into
+the state, the exact middle for even N. The phase indices are unchanged, so no
+testbench target moved. At 10 MHz (N = 1) a state is one clock and nothing
+changes. The model predicted at most 3.8° at 1 MHz, 312.5 kHz and 100 kHz for
+all three settings, falling towards zero at lower frequencies.
+
+Chip-top bench after the fix:
+
+| | 10 MHz | 1 MHz | 312.5 kHz |
+|---|---|---|---|
+| a1 | +3.4° | +1.0° | +2.9° |
+| a2 (load 2×) | +0.8° | −0.9° | +2.6° |
+| a3 (load 5×) | +0.2° | −2.0° | +2.2° |
+
+`tb_excitation_drive.sv` checks the flag directly: exactly once per state,
+(N−1)/2 cycles in, for N = 1, 2, 5, 13 and 32.
+
+A reconstruction filter on the excitation (the model has none, see A5) would
+also reduce it, but no filter has been specified.
+
+---
+
 ## A5 — E1 drive excursion unspecified — OPEN
 
 `afe_sine_code_o` is documented as offset binary with mid-code 128 = VCM,
@@ -331,8 +433,9 @@ which fixes the centre of the excitation swing but not its span. The model
 uses ±0.45 V as a placeholder.
 
 This matters more than it looks: the excitation amplitude sets the dV the PGA
-sees, and the PGA has a fixed 4.1 dB gain with no digital trim, so the drive
-level is the only thing setting that channel's operating point.
+sees, and the PGA has a fixed gain (3.87 dB post-extraction) with no digital
+trim, so the drive level is the only thing setting that channel's operating
+point.
 
 **Question:** what differential swing do code 0 and code 255 produce at E1?
 

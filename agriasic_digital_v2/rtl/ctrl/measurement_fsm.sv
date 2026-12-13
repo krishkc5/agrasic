@@ -71,6 +71,7 @@ module measurement_fsm #(
   input  logic [SETTLE_W-1:0]     settle_cycles_i,  // excitation PERIODS, see header
   input  logic [3:0]              phase_index_i,
   input  logic                    period_tick_i,
+  input  logic                    sample_point_i,   // excitation_ctrl: strobe point within the state
   input  logic                    sar_done_i,
   input  logic [ADC_WIDTH-1:0]    code_i,           // converged code from sar_controller
   output logic                    exc_enable_o,
@@ -229,11 +230,14 @@ module measurement_fsm #(
 
       // Watch for this point's phase. On the match, request the dV conversion
       // WITH the sample strobe: that one strobe freezes both channels here.
+      // The match waits for sample_point_i, so the hold freezes in the middle
+      // of the phase state rather than one clock after the excitation step,
+      // when the electrode load is still moving (GAP-A12, see excitation_ctrl).
       S_WAIT: begin
         busy_o       = 1'b1;
         exc_enable_o = 1'b1;
         channel_o    = CH_DV;
-        if (phase_index_i == target_phase) begin
+        if (phase_index_i == target_phase && sample_point_i) begin
           sample_req_o  = 1'b1;
           take_sample_o = 1'b1;
           state_d       = S_CONV_DV;

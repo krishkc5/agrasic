@@ -255,7 +255,7 @@ module agriasic_rv32i_mmio #(
   // discouraged.
   //
   // Bit order CONFIRMED by analog 2026-11-22: the wires are a3 a2 a1 with a1
-  // in bit 0, so 3'b001 is the lowest gain and 3'b100 was the highest. This
+  // in bit 0, so 3'b001 is the lowest gain and 3'b100 the highest. This
   // table is the single place the mapping lives, and nothing outside this
   // function depends on it.
   //
@@ -265,33 +265,29 @@ module agriasic_rv32i_mmio #(
   // make railing the power-on condition. Every code below closes at least one
   // switch:
   //
-  //   code 0 -> 3'b001   a1, 17.06 kohm
-  //   code 1 -> 3'b010   a2, 38.41 kohm
-  //   code 2 -> 3'b001   spare, aliased to a1
+  //   code 0 -> 3'b001   a1, 13.18 kohm (82.4 dB)
+  //   code 1 -> 3'b010   a2, 30.20 kohm (89.6 dB)
+  //   code 2 -> 3'b100   a3, 80.35 kohm (98.1 dB)
   //   code 3 -> 3'b001   spare, aliased to a1
   //
-  // TWO SETTINGS ONLY, as of 2026-11-30. The a3 switch is being REMOVED from
-  // the macro, so 3'b100 would close nothing and leave the feedback network
-  // fully open -- exactly the railing condition the paragraph above exists to
-  // prevent. Codes 2 and 3 are therefore aliased to a1 rather than left
-  // pointing at a switch that will not exist.
+  // THREE SETTINGS, as of 2026-12-12. a3 stayed in the sensing layout, and the
+  // post-extraction results characterise all three switches (figures above,
+  // agriasic_afe_pkg.sv). From 2026-11-30 to 2026-12-12 code 2 was aliased to a1
+  // on the understanding that a3 was being removed; that is undone here.
   //
-  // a1||a2 (3'b011) was considered for the spare codes and rejected. Analog
-  // confirms it is legal, but a parallel pair is dominated by the SMALLER
-  // resistor and a1 is the smaller one, so it lands at 11.81 kohm -- just
-  // 3.2 dB below a1. That is 0.16 decades against a current channel spanning
-  // 3-4 (see docs/agriasic_digital_MAS.md), and it would be the only setting
-  // with no measured numbers: the GAP-A4 trap this design already hit once.
+  // Code 3 stays aliased to a1. Every combination of two or three switches is
+  // uncharacterised, and a parallel set is dominated by its SMALLEST resistor,
+  // a1, so 3'b011 / 3'b111 would land within about 3 dB of a1 anyway: a
+  // selectable setting with no measured numbers behind it is the GAP-A4 trap
+  // this design already hit once.
   //
-  // afe_tia_rf_o[2] is now a constant 0 and synthesis will drop it. The third
-  // wire and the 2-bit register both stay: if a3 ever returns, this table is
-  // the only thing that has to change.
+  // The 2-bit register is unchanged, so AFE_CTRL reads back the code as before.
   // ---------------------------------------------------------------------------
   function automatic logic [2:0] gain_decode(input logic [1:0] code);
     unique case (code)
       2'd0: return 3'b001;
       2'd1: return 3'b010;
-      2'd2: return 3'b001;
+      2'd2: return 3'b100;
       2'd3: return 3'b001;
     endcase
   endfunction

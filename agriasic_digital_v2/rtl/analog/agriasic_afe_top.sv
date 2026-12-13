@@ -2,15 +2,18 @@
 // Full-chain FUNCTIONAL model, not a transistor/extracted equivalence claim.
 module agriasic_afe_integrated_model #(
  parameter real STEP_NS=0.125,
- parameter real PGA_GAIN=4.8117816703, PGA_TAU_NS=2.38879559573, PGA_OFFSET=-0.000536366033023,
- // Transimpedance in ohms and ONE pole per setting in ns. Overridden from
- // agriasic_afe_pkg by the wrapper below, which is the single source of truth;
- // these defaults only keep the module elaborable on its own.
- parameter real TIA_G_A1=17062.0, TIA_T_A1=5.6575,
- parameter real TIA_G_A2=38412.0, TIA_T_A2=7.7260,
- // Output DC offset from VCM: measured 0.86 V against a 0.9 V VCM, and it does
- // not move with gain, so one constant covers both settings.
- parameter real TIA_OFFSET=-0.04,
+ // Every electrical number below is overridden from agriasic_afe_pkg by the
+ // wrapper at the end of this file, which is the single source of truth; these
+ // defaults only keep the module elaborable on its own. They are the
+ // 2026-12-12 post-extraction figures.
+ //
+ // Voltage path: gain (V/V), ONE pole in ns, output offset from VCM.
+ parameter real PGA_GAIN=1.561349, PGA_TAU_NS=0.239691, PGA_OFFSET=0.14,
+ // Current path: transimpedance in ohms, ONE pole per setting in ns, and the
+ // output offset from VCM per setting (it rises with gain after extraction).
+ parameter real TIA_G_A1=13182.6, TIA_T_A1=0.548434, TIA_OFF_A1=0.032,
+ parameter real TIA_G_A2=30199.5, TIA_T_A2=4.897083, TIA_OFF_A2=0.081,
+ parameter real TIA_G_A3=80352.6, TIA_T_A3=9.042887, TIA_OFF_A3=0.16,
  // Excitation values are placeholders inherited from the digital model.
  parameter real EXC_HALF_SWING=0.45, EXC_TAU_NS=2.0,
  parameter bit PHYSICAL_REFERENCES=1
@@ -35,8 +38,10 @@ module agriasic_afe_integrated_model #(
    return v;
  endfunction
  // ONE pole per setting. The 2026-11-20 handoff cascaded two EQUAL poles; the
- // 2026-11-22 phase measurements contradict that by about 6 deg at 10 MHz --
- // see TIA_TAU_NS_A1 in agriasic_afe_pkg.sv. Still a nominal functional model,
+ // 2026-11-22 phase measurements contradicted that by about 6 deg at 10 MHz
+ // (docs/analog_integration_gaps.md, A8). The 2026-12-12 post-extraction a1
+ // curve shelves before it rolls off, so one pole is an approximation there --
+ // see the a1 caveat in agriasic_afe_pkg.sv. Still a nominal functional model,
  // not a validated broadband/power/noise model of the real cells.
  //
  // The fallback arm selects a1 rather than zero gain. A silent zero is a trap:
@@ -47,9 +52,9 @@ module agriasic_afe_integrated_model #(
  // into an integer-typed lookup table. See the trap note in README.md.
  initial forever begin
    #(STEP_NS);
-   if(afe_tia_rf_i==3'b010)begin gain=TIA_G_A2;tau=TIA_T_A2;end
-   else begin gain=TIA_G_A1;tau=TIA_T_A1;end
-   offset=TIA_OFFSET;
+   if(afe_tia_rf_i==3'b010)begin gain=TIA_G_A2;tau=TIA_T_A2;offset=TIA_OFF_A2;end
+   else if(afe_tia_rf_i==3'b100)begin gain=TIA_G_A3;tau=TIA_T_A3;offset=TIA_OFF_A3;end
+   else begin gain=TIA_G_A1;tau=TIA_T_A1;offset=TIA_OFF_A1;end
    alpha=1.0-$exp(-STEP_NS/tau);
    tia_stage=tia_stage+alpha*(gain*e4_iin_i-tia_stage);
    tia_v=clip(vcm_i+offset+tia_stage);
@@ -59,13 +64,15 @@ module agriasic_afe_integrated_model #(
    exc_v=exc_v+(1.0-$exp(-STEP_NS/EXC_TAU_NS))*(target-exc_v);
  end
  assign e1_drive_o=exc_v;
- // a3 is removed from the macro, and gain_decode aliases AFE_CTRL codes 2 and
- // 3 to 3'b001, so only 001 and 010 can arrive. Triggered on a change rather
- // than per step, so it cannot spam, and the === guards keep it quiet on X
- // before reset is released.
+ // gain_decode emits only 001, 010 and 100 (code 3 aliases to a1), so any
+ // other pattern -- all open, or two or more switches, none of them
+ // characterised -- is a decode fault. Triggered on a change rather than per
+ // step, so it cannot spam, and the === guards keep it quiet on X before reset
+ // is released.
  always @(afe_tia_rf_i)
-   if(afe_tia_rf_i===3'b000 || afe_tia_rf_i[2]===1'b1)
-     $error("%m: afe_tia_rf_i=%b -- a3 is removed, only 001 and 010 exist; falling back to a1",afe_tia_rf_i);
+   if(afe_tia_rf_i===3'b000 || afe_tia_rf_i===3'b011 || afe_tia_rf_i===3'b101 ||
+      afe_tia_rf_i===3'b110 || afe_tia_rf_i===3'b111)
+     $error("%m: afe_tia_rf_i=%b -- only 001, 010 and 100 are characterised; falling back to a1",afe_tia_rf_i);
  sh_adc_behavioral sense(.afe_mux_sel_i(afe_mux_sel_i),.afe_sample_i(afe_sample_i),
  .afe_adc_enable_i(afe_adc_enable_i),.afe_adc_dac_i(afe_adc_dac_i),
  .afe_conv_start_i(afe_conv_start_i),.afe_adc_comp_o(afe_adc_comp_o),
@@ -114,14 +121,22 @@ module agriasic_afe_top #(
  // Electrical numbers come from agriasic_afe_pkg so there is ONE source of
  // truth. Until 2026-11-30 the package carried one set of figures and this
  // model another with nothing comparing them, and they had silently diverged
- // by more than 10x on transimpedance.
+ // by more than 10x on transimpedance. The voltage path joined on 2026-12-12:
+ // until then it still ran at the handoff's 4.81x while the package said 4.1 dB.
  agriasic_afe_integrated_model #(
  .PHYSICAL_REFERENCES(PHYSICAL_REFERENCES),
+ .PGA_GAIN(agriasic_afe_pkg::PGA_GAIN),
+ .PGA_TAU_NS(agriasic_afe_pkg::PGA_TAU_NS),
+ .PGA_OFFSET(agriasic_afe_pkg::PGA_VOUT_DC_V-agriasic_afe_pkg::VCM_NOM_V),
  .TIA_G_A1(agriasic_afe_pkg::TIA_GAIN_OHM_A1),
  .TIA_T_A1(agriasic_afe_pkg::TIA_TAU_NS_A1),
+ .TIA_OFF_A1(agriasic_afe_pkg::TIA_VOUT_DC_V_A1-agriasic_afe_pkg::VCM_NOM_V),
  .TIA_G_A2(agriasic_afe_pkg::TIA_GAIN_OHM_A2),
  .TIA_T_A2(agriasic_afe_pkg::TIA_TAU_NS_A2),
- .TIA_OFFSET(agriasic_afe_pkg::TIA_VOUT_DC_V-agriasic_afe_pkg::VCM_NOM_V)
+ .TIA_OFF_A2(agriasic_afe_pkg::TIA_VOUT_DC_V_A2-agriasic_afe_pkg::VCM_NOM_V),
+ .TIA_G_A3(agriasic_afe_pkg::TIA_GAIN_OHM_A3),
+ .TIA_T_A3(agriasic_afe_pkg::TIA_TAU_NS_A3),
+ .TIA_OFF_A3(agriasic_afe_pkg::TIA_VOUT_DC_V_A3-agriasic_afe_pkg::VCM_NOM_V)
  ) chain(
  .afe_sine_code_i(afe_sine_code_i),.afe_mux_sel_i(afe_mux_sel_i),
  .afe_sample_i(afe_sample_i),.afe_adc_enable_i(afe_adc_enable_i),

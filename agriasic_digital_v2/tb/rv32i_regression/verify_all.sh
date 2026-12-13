@@ -158,13 +158,16 @@ stage "18. POWER-UP END TO END, SPI FLASH BOOT (one reset: flash -> empty IMEM -
 stage "19. BOOT ROM COPY UNIT TEST (registered ROM word, refused grants, gate table and synchronous ROM)" \
   boot_copy.sh "^\[TB\] [AB] |BOOT_COPY_" 8 "BOOT_COPY_ALL_PASS"
 
-stage "20. CHIP TOP, TIA a1 (firmware + digital + behavioural AFE into a tetrapolar load; end-to-end impedance at 10 MHz / 1 MHz / 312.5 kHz)" \
+stage "20. CHIP TOP, TIA a1 (firmware + digital + behavioural AFE into a tetrapolar load at 13.18 kohm; end-to-end impedance at 10 MHz / 1 MHz / 312.5 kHz)" \
   asic_top.sh "^=== TIA|  N=|  codes:|^ok  :|^FAIL|TB_ASIC_TOP" 18 "TB_ASIC_TOP: PASS"
 
-stage "21. CHIP TOP, TIA a2 (firmware rebuilt with gain code 1; same checks at 38.41 kohm)" \
+stage "21. CHIP TOP, TIA a2 (firmware rebuilt with gain code 1; same checks at 30.20 kohm, load x2)" \
   asic_top_a2.sh "^=== TIA|  N=|  codes:|^ok  :|^FAIL|TB_ASIC_TOP" 18 "TB_ASIC_TOP: PASS"
 
-stage_lint "22. CHIP TOP LINT (digital + behavioural AFE; stage 1 lints the synthesis target, which has no analog)" \
+stage "22. CHIP TOP, TIA a3 (firmware rebuilt with gain code 2; same checks at 80.35 kohm, load x5)" \
+  asic_top_a3.sh "^=== TIA|  N=|  codes:|^ok  :|^FAIL|TB_ASIC_TOP" 18 "TB_ASIC_TOP: PASS"
+
+stage_lint "23. CHIP TOP LINT (digital + behavioural AFE; stage 1 lints the synthesis target, which has no analog)" \
   lint_asic_top.sh "=== asic top lint done ==="
 
 _hdr "SUMMARY"

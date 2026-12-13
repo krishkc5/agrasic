@@ -65,6 +65,18 @@
 // period_tick_o: one clk-cycle pulse per full 16-state period (on the
 // phase_index wrap from 15 to 0). measurement_fsm uses this to count
 // excitation periods for its post-start settle wait.
+//
+// sample_point_o (2026-12-12, GAP-A12): high for one cycle per phase state,
+// when the divider count is (N-1)/2. measurement_fsm strobes the sample-and-
+// holds only then, and sar_controller registers the strobe, so the hold
+// freezes (N-1)/2 + 1 cycles into the state: the middle of it for even N. The
+// strobe used to land on the state's FIRST cycle, one clock after the sine
+// code stepped, before the electrode load had settled from the step; the
+// current and voltage channels were caught at different points of their step
+// responses and the reported impedance phase was off by tens of degrees at the
+// low sweep points. At N = 1 a state is one cycle and nothing changes.
+// Registered (the comparison is made one cycle early) so it reaches
+// measurement_fsm straight from a flop.
 // -----------------------------------------------------------------------------
 module excitation_ctrl #(
   // Rev 4.3 Phase 4.2 / GAP-1: widened from 8 to 14 bits. N=10000 (the 1 kHz
@@ -80,7 +92,8 @@ module excitation_ctrl #(
   input  logic [1:0]               amplitude_i,    // 0 = full, 1 = 1/2, 2 = 1/4, 3 = 1/8
   output logic [DAC_WIDTH-1:0]     sine_code_o,    // offset binary, mid = VCM
   output logic [3:0]               phase_index_o,  // free-running 0..15
-  output logic                     period_tick_o   // pulses once per full period
+  output logic                     period_tick_o,  // pulses once per full period
+  output logic                     sample_point_o  // once per state, at count (N-1)/2
 );
 
   localparam logic [3:0] PHASE_MAX = 4'(PHASE_STEPS - 1);
@@ -95,6 +108,13 @@ module excitation_ctrl #(
                                        ? {{(DIVIDER_WIDTH-1){1'b0}}, 1'b1}
                                        : divider_i;
   wire tick = (div_cnt_q == (divider_eff - {{(DIVIDER_WIDTH-1){1'b0}}, 1'b1}));
+
+  // Strobe point within each phase state, and the count the divider holds
+  // next cycle: sample_point_o is loaded with "next count == strobe count" so
+  // that it is high exactly in the cycle div_cnt_q equals the strobe count.
+  wire [DIVIDER_WIDTH-1:0] strobe_cnt   = (divider_eff - {{(DIVIDER_WIDTH-1){1'b0}}, 1'b1}) >> 1;
+  wire [DIVIDER_WIDTH-1:0] div_cnt_next = tick ? '0
+                                        : (div_cnt_q + {{(DIVIDER_WIDTH-1){1'b0}}, 1'b1});
 
   assign phase_index_o = phase_q;
 
@@ -163,18 +183,22 @@ module excitation_ctrl #(
 
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      div_cnt_q     <= '0;
-      phase_q       <= 4'd0;
-      period_tick_o <= 1'b0;
+      div_cnt_q      <= '0;
+      phase_q        <= 4'd0;
+      period_tick_o  <= 1'b0;
+      sample_point_o <= 1'b0;
     end else if (!enable_i) begin
       // Deterministic idle state: code parked at mid-scale, phase parked at 0
       // so the very first tick after enable starts a clean period rather than
-      // resuming mid-cycle.
-      div_cnt_q     <= '0;
-      phase_q       <= 4'd0;
-      period_tick_o <= 1'b0;
+      // resuming mid-cycle. The divider parks at 0, so the strobe flag is
+      // loaded as if the next count were 0.
+      div_cnt_q      <= '0;
+      phase_q        <= 4'd0;
+      period_tick_o  <= 1'b0;
+      sample_point_o <= (strobe_cnt == '0);
     end else begin
-      period_tick_o <= 1'b0;
+      period_tick_o  <= 1'b0;
+      sample_point_o <= (div_cnt_next == strobe_cnt);
 
       if (tick) begin
         div_cnt_q <= '0;

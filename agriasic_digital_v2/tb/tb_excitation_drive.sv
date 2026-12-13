@@ -38,6 +38,7 @@ module tb_excitation_drive;
   logic [DAC_WIDTH-1:0] sine_code_o;
   logic [3:0] phase_index_o;
   logic period_tick_o;
+  logic sample_point_o;
 
   int errors = 0;
 
@@ -54,7 +55,8 @@ module tb_excitation_drive;
     .amplitude_i   (amplitude_i),
     .sine_code_o   (sine_code_o),
     .phase_index_o (phase_index_o),
-    .period_tick_o (period_tick_o)
+    .period_tick_o (period_tick_o),
+    .sample_point_o(sample_point_o)
   );
 
   // Reference cosine excursion table -- written out independently of the DUT's
@@ -99,6 +101,7 @@ module tb_excitation_drive;
     int period_cycles;
     int cyc_since_last;
     int states_seen;
+    int sp_in_state;
     logic [3:0] last_idx;
     begin
       divider_i = DIVIDER_WIDTH'(n);
@@ -115,9 +118,13 @@ module tb_excitation_drive;
       period_cycles  = 0;
       cyc_since_last = 0;
       states_seen    = 0;
+      sp_in_state    = 0;
 
       // Walk cycles until every phase state has been seen, verifying each
-      // transition takes exactly N cycles and the code map holds throughout.
+      // transition takes exactly N cycles and the code map holds throughout,
+      // and that sample_point_o is high exactly once per state, (N-1)/2
+      // cycles into it (GAP-A12). The first state is entered at the sync
+      // point above, so its strobe cycle is not counted and it is skipped.
       while (states_seen < 16) begin
         @(posedge clk);
         period_cycles++;
@@ -130,9 +137,24 @@ module tb_excitation_drive;
                    n, last_idx, phase_index_o, cyc_since_last, n);
             errors++;
           end
+          if (states_seen > 0 && sp_in_state !== 1) begin
+            $error("STROBE_FAIL: N=%0d phase %0d had %0d strobe points, expected 1",
+                   n, last_idx, sp_in_state);
+            errors++;
+          end
           last_idx       = phase_index_o;
           cyc_since_last = 0;
+          sp_in_state    = 0;
           states_seen++;
+        end
+
+        if (sample_point_o) begin
+          sp_in_state++;
+          if (cyc_since_last !== (n - 1) / 2) begin
+            $error("STROBE_FAIL: N=%0d phase %0d strobe point %0d cycles in, expected %0d",
+                   n, phase_index_o, cyc_since_last, (n - 1) / 2);
+            errors++;
+          end
         end
       end
 
@@ -141,8 +163,8 @@ module tb_excitation_drive;
                n, period_cycles, 16 * n);
         errors++;
       end else begin
-        $display("[TB]   N=%0d: 16 phase states, %0d cycles each, %0d cycles/period -- OK",
-                 n, n, period_cycles);
+        $display("[TB]   N=%0d: 16 phase states, %0d cycles each, %0d cycles/period, strobe point %0d cycles in -- OK",
+                 n, n, period_cycles, (n - 1) / 2);
       end
 
       enable_i = 1'b0;
@@ -159,8 +181,10 @@ module tb_excitation_drive;
     $display("[TB] excitation_ctrl free-running sine generator (Rev 5)");
 
     run_divider_case(1);
+    run_divider_case(2);
     run_divider_case(5);
     run_divider_case(13);
+    run_divider_case(32);
 
     // ---- half-period antisymmetry: the +/- chop contract ----
     begin

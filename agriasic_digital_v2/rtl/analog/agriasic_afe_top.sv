@@ -5,7 +5,8 @@ module agriasic_afe_integrated_model #(
  // Every electrical number below is overridden from agriasic_afe_pkg by the
  // wrapper at the end of this file, which is the single source of truth; these
  // defaults only keep the module elaborable on its own. They are the
- // 2026-12-12 post-extraction figures.
+ // 2026-12-12 post-extraction figures, and for the excitation the 2026-12-17
+ // driver candidate.
  //
  // Voltage path: gain (V/V), ONE pole in ns, output offset from VCM.
  parameter real PGA_GAIN=1.561349, PGA_TAU_NS=0.239691, PGA_OFFSET=0.14,
@@ -14,8 +15,9 @@ module agriasic_afe_integrated_model #(
  parameter real TIA_G_A1=13182.6, TIA_T_A1=0.548434, TIA_OFF_A1=0.032,
  parameter real TIA_G_A2=30199.5, TIA_T_A2=4.897083, TIA_OFF_A2=0.081,
  parameter real TIA_G_A3=80352.6, TIA_T_A3=9.042887, TIA_OFF_A3=0.16,
- // Excitation values are placeholders inherited from the digital model.
- parameter real EXC_HALF_SWING=0.45, EXC_TAU_NS=2.0,
+ // Excitation: open-circuit half swing, and ONE pole for the driver's output
+ // resistance into the capacitance on E1 (see the package for what it omits).
+ parameter real EXC_HALF_SWING=0.45, EXC_TAU_NS=16.275,
  parameter bit PHYSICAL_REFERENCES=1
 )(
  input wire [7:0] afe_sine_code_i,
@@ -123,8 +125,12 @@ module agriasic_afe_top #(
  // model another with nothing comparing them, and they had silently diverged
  // by more than 10x on transimpedance. The voltage path joined on 2026-12-12:
  // until then it still ran at the handoff's 4.81x while the package said 4.1 dB.
+ // The excitation joined on 2026-12-17: until then the model kept its own 2 ns
+ // and nothing read the package's swing.
  agriasic_afe_integrated_model #(
  .PHYSICAL_REFERENCES(PHYSICAL_REFERENCES),
+ .EXC_HALF_SWING(agriasic_afe_pkg::E1_HALF_SWING_V),
+ .EXC_TAU_NS(agriasic_afe_pkg::E1_TAU_NS),
  .PGA_GAIN(agriasic_afe_pkg::PGA_GAIN),
  .PGA_TAU_NS(agriasic_afe_pkg::PGA_TAU_NS),
  .PGA_OFFSET(agriasic_afe_pkg::PGA_VOUT_DC_V-agriasic_afe_pkg::VCM_NOM_V),

@@ -21,8 +21,11 @@ copied unedited (sha256 `27181a6686896340…`).
 after the handoff" below. It is a thin wrapper with this repository's 19-port
 boundary around `agriasic_afe_integrated_model`, which models:
 
-- **Excitation:** sine code to E1 through a first-order buffer, ±0.45 V
-  about VCM with a 2 ns time constant. Both are placeholders (GAP-A5).
+- **Excitation:** sine code to E1 through one pole, ±0.45 V open circuit
+  about VCM. Since 2026-12-17 both come from `agriasic_afe_pkg`: the pole is
+  the driver candidate's output resistance (about 1.05 kΩ) into the
+  capacitance on E1 (10 pF of MIM, the pad, and a 5 pF board placeholder),
+  16.3 ns. Until then it was a 2 ns placeholder (GAP-A5).
 - **Voltage path:** E2−E3 times **1.56** (3.87 dB) with one pole (664 MHz,
   0.24 ns), output DC **1.04 V**, clipped 0.1 V inside the rails.
 - **Current path:** E4 current (amperes) times the selected transimpedance,
@@ -76,10 +79,12 @@ approximation there, until analog gives phase at the sweep points.
 
 **What it does not model:** S/H acquisition bandwidth, droop or kickback
 (it tracks ideally, so GAP-A2 cannot show up), the finite-rail hold
-disturbance, noise, mismatch, supply effects, and a reconstruction filter
-on the excitation. It checks its supplies, bias, VCM and references against
-nominal at time zero, and stops on anything but the 1.4 V / 0.4 V reference
-pair (or 1.15 V / 0.65 V with `PHYSICAL_REFERENCES=1`).
+disturbance, noise, mismatch, supply effects, and the excitation's
+dependence on the load (the one pole neglects the load current through the
+driver's output resistance; see the package for how much that costs). It
+checks its supplies, bias, VCM and references against nominal at time zero,
+and stops on anything but the 1.4 V / 0.4 V reference pair (or 1.15 V /
+0.65 V with `PHYSICAL_REFERENCES=1`).
 
 The previous model carried live checks for the open GAP items (S/H released
 before the converter captured, mux change mid-conversion, strobe while

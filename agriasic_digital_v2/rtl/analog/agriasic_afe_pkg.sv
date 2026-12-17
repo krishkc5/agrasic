@@ -19,9 +19,11 @@
 // macro with, and the model checks those against its own nominal values at
 // time zero.
 //
-// The sample-and-hold, excitation and converter-timing sections are still the
-// last characterised numbers behind the GAP-A<n> entries; the model keeps its
-// own S/H and converter timing (rtl/analog/README.md).
+// Since 2026-12-17 the wrapper also passes the excitation down (swing and one
+// pole, from the driver candidate). The sample-and-hold and converter-timing
+// sections are still the last characterised numbers behind the GAP-A<n>
+// entries; the model keeps its own S/H and converter timing
+// (rtl/analog/README.md).
 // -----------------------------------------------------------------------------
 `timescale 1ns / 1ps
 
@@ -169,11 +171,42 @@ package agriasic_afe_pkg;
   //   pre-restructure slide's 67.02 / 74.27 / 89.0 dB at 197.1 / 99.8 / 13.0 MHz.
 
   // ---- Excitation drive ------------------------------------------------------
-  // GAP-A5. The E1 drive excursion is not specified anywhere. afe_sine_code_o
-  // is documented as offset binary with mid-code 128 = VCM, which fixes the
-  // centre but not the span. 0.45 V half-swing keeps the drive inside the
-  // rails with margin; it is a PLACEHOLDER.
+  // GAP-A5, NARROWED 2026-12-17. The E1 driver is a resistor DAC with no
+  // amplifier, so E1 is a Thevenin source: the ladder's open-circuit level
+  // behind its output resistance, into whatever capacitance sits on E1. These
+  // are the candidate design's figures (1 kohm ladder, 10 pF of MIM on E1,
+  // pull-ups trimmed for mid-code at VCM), Spectre on the schematic,
+  // 2026-12-17. It is NOT laid out or extracted yet.
+  //
+  //   E1_HALF_SWING_V  open-circuit excursion of the end codes about VCM. The
+  //                    ladder is sized for this; unchanged from the placeholder.
+  //   E1_ROUT_OHM      1046 ohm measured on the same ladder before the pull-up
+  //                    trim, which raises it by under 1 %.
+  //   E1_C_ONCHIP_F    the ten MIMs on E1.
+  //   E1_C_PAD_F       pad, bond pad and the route to the AFE. Rounded estimate.
+  //   E1_C_BOARD_F     PLACEHOLDER: no board or probe exists. About 2-5 pF with
+  //                    the probe next to the chip and low-capacitance ESD parts;
+  //                    50-150 pF through a metre of cable or a general-purpose
+  //                    TVS diode.
+  //
+  // The model drives E1 through ONE pole, E1_TAU_NS = Rout x total C, and
+  // neglects the load current through Rout. Against the full Thevenin source
+  // into the chip-top bench's loads (20 kohm contacts and up, so Rout is under
+  // 2 % of the load) the reported Z differs by at most about 0.05 deg and
+  // 0.02 %, and E1 reads about 2 % high. With 1 kohm contacts the one pole is off by up to
+  // 1 deg; the chip-top bench has no such load.
+  //
+  // What the time constant buys: it smooths the 16-step staircase, so a load
+  // with low contact resistance no longer settles inside each step and reads
+  // as if at DC. Spectre, 1 kohm contacts, 1 MHz: 16 deg of phase error at
+  // about 320 ohm and 5 pF, 4.3 deg at 1 kohm with 10 + 5 pF.
   parameter real E1_HALF_SWING_V = 0.45;
+  parameter real E1_ROUT_OHM     = 1050.0;
+  parameter real E1_C_ONCHIP_F   = 10.0e-12;
+  parameter real E1_C_PAD_F      = 0.5e-12;
+  parameter real E1_C_BOARD_F    = 5.0e-12;
+  parameter real E1_TAU_NS =
+      E1_ROUT_OHM * (E1_C_ONCHIP_F + E1_C_PAD_F + E1_C_BOARD_F) * 1.0e9;   // 16.3 ns
 
   // ---- Converter timing ------------------------------------------------------
   // GAP-A3 CLOSED for the interface, PROVISIONAL for the numbers

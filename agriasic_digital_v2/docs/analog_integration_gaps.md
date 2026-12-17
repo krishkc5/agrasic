@@ -19,8 +19,9 @@ simulation:
   ruled out by analog's measured phase, and its gains were wrong by more than
   10×. Both now come from `agriasic_afe_pkg`, which since 2026-12-12 carries
   the sensing block's post-extraction figures, a3 included.
-- **A5** is unchanged: ±0.45 V and 2 ns are still placeholders in the new
-  model.
+- **A5** was unchanged until 2026-12-17: ±0.45 V and 2 ns were
+  placeholders. The excitation now comes from the package, with the E1
+  driver candidate's figures (see A5).
 - The previous model's live checks are gone. The chip-top bench now checks
   converter results, hold integrity, clipping and end-to-end impedance
   against the new model's sampler instead.
@@ -35,7 +36,7 @@ tetrapolar)", and the model implements exactly those.
 | A2 | S/H acquisition time constant inferred from a plot | Open |
 | A3 | Schematic pins with no counterpart on the boundary | **Closed** (interface), numbers provisional |
 | A4 | TIA gain code 3 never characterised | **Closed** 2026-11-30 — code retired (still aliased to a1 after a3's return) |
-| A5 | E1 drive excursion unspecified | Open |
+| A5 | E1 drive excursion unspecified | **Narrowed** 2026-12-17 — driver candidate in the model; board capacitance open |
 | A6 | Hold release and acquisition window | **Closed** 2026-11-20 |
 | A7 | Temperature channel has no route to the converter | Open |
 | A8 | End-to-end current-path response after the restructure | **Updated** 2026-12-12 with post-extraction magnitude; phase and corner spread open |
@@ -421,23 +422,66 @@ Chip-top bench after the fix:
 `tb_excitation_drive.sv` checks the flag directly: exactly once per state,
 (N−1)/2 cycles in, for N = 1, 2, 5, 13 and 32.
 
-A reconstruction filter on the excitation (the model has none, see A5) would
-also reduce it, but no filter has been specified.
+**2026-12-17: with the E1 driver candidate in the model** (one pole of
+16.3 ns instead of 2 ns, see A5), the same bench reads:
+
+| | 10 MHz | 1 MHz | 312.5 kHz |
+|---|---|---|---|
+| a1 | +1.8° (2.2 %) | −3.2° (−1.3 %) | +2.9° (−1.7 %) |
+| a2 (load 2×) | +0.7° (2.2 %) | −3.3° (−2.2 %) | +2.6° (−1.0 %) |
+| a3 (load 5×) | +0.6° (2.3 %) | −2.0° (−2.6 %) | +2.2° (0.2 %) |
+
+(|Z| error in brackets.) The worst is 3.3°, against 3.4° before. At 1 MHz
+the error moves by −4.2° on a1 and −2.4° on a2, close to the small model's
+−3.9° and −2.3°. 312.5 kHz reads exactly as before: 103 ns into the state,
+where the mid-state strobe lands, the difference is under one converter code
+(the small model, which does not quantise, gives −1.4°). This bench's contacts are 20 kΩ and up, so it
+does not show what the slower drive is for: with 1 kΩ contacts, Spectre
+gives 4.3° at 1 MHz against 16° for a fast driver (see A5).
+
+The driver's output pole is now the excitation's only reconstruction
+filter; no separate filter has been specified.
 
 ---
 
-## A5 — E1 drive excursion unspecified — OPEN
+## A5 — E1 drive excursion unspecified — NARROWED 2026-12-17
 
 `afe_sine_code_o` is documented as offset binary with mid-code 128 = VCM,
-which fixes the centre of the excitation swing but not its span. The model
-uses ±0.45 V as a placeholder.
+which fixes the centre of the excitation swing but not its span. Until
+2026-12-17 the model used ±0.45 V with a 2 ns time constant, both
+placeholders, and nothing read the package's swing.
+
+**2026-12-17: driver candidate.** The E1 driver is a resistor DAC with no
+amplifier: about 1.05 kΩ of output resistance, 10 pF of MIM on E1, sized for
+±0.45 V open circuit, idle level trimmed to VCM. Spectre on the schematic;
+not laid out or extracted yet. `agriasic_afe_pkg` now carries its swing,
+output resistance and capacitance, and the model drives E1 through one pole
+of Rout × total capacitance: 16.3 ns with a 5 pF board placeholder.
+
+The slow output is deliberate. Z = dV / I is ratiometric, so the drive's own
+gain and phase cancel, but its staircase does not: with low contact
+resistance the load settles inside each of the 16 steps and the chip reads
+it as if at DC. In Spectre, with 1 kΩ contacts at 1 MHz, an earlier
+candidate of about 320 Ω with 5 pF on E1 read 16° off; this one reads 4.3°.
+The chip-top bench's contacts are 20 kΩ and up, where the drive matters
+much less (see the A12 tables).
 
 This matters more than it looks: the excitation amplitude sets the dV the PGA
 sees, and the PGA has a fixed gain (3.87 dB post-extraction) with no digital
 trim, so the drive level is the only thing setting that channel's operating
 point.
 
-**Question:** what differential swing do code 0 and code 255 produce at E1?
+**Still open:**
+
+- **The capacitance the board and probe add to E1** (`E1_C_BOARD_F`, 5 pF
+  placeholder). No board or probe exists. Estimated about 2–5 pF with the
+  probe next to the chip and low-capacitance ESD parts, 50–150 pF through a
+  metre of cable or a general-purpose TVS diode. More capacitance keeps the
+  accuracy but costs 10 MHz amplitude: in Spectre, E1 at 10 MHz is 373 / 328 /
+  241 / 114 mV with 1 / 5 / 15 / 50 pF added.
+- The swing and output resistance after layout and extraction.
+
+**Question:** what probe cable and electrode ESD parts will the board use?
 
 ---
 

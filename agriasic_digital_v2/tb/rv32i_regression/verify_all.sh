@@ -167,7 +167,10 @@ stage "21. CHIP TOP, TIA a2 (firmware rebuilt with gain code 1; same checks at 3
 stage "22. CHIP TOP, TIA a3 (firmware rebuilt with gain code 2; same checks at 80.35 kohm, load x5)" \
   asic_top_a3.sh "^=== TIA|  N=|  codes:|^ok  :|^FAIL|TB_ASIC_TOP" 18 "TB_ASIC_TOP: PASS"
 
-stage_lint "23. CHIP TOP LINT (digital + behavioural AFE; stage 1 lints the synthesis target, which has no analog)" \
+stage "23. CHIP TOP, TIA a1, LOW CONTACT RESISTANCE (1 kohm contacts, load x3: the case where the E1 drive's time constant matters; a fast drive fails at 1 MHz)" \
+  asic_top_a1low.sh "^=== TIA|  N=|  codes:|^ok  :|^FAIL|TB_ASIC_TOP" 18 "TB_ASIC_TOP: PASS"
+
+stage_lint "24. CHIP TOP LINT (digital + behavioural AFE; stage 1 lints the synthesis target, which has no analog)" \
   lint_asic_top.sh "=== asic top lint done ==="
 
 _hdr "SUMMARY"

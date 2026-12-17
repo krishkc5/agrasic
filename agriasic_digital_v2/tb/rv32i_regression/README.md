@@ -42,10 +42,10 @@ run overwrites it.
 bash tb/rv32i_regression/verify_all.sh
 ```
 
-Twenty-three stages. The last line is the one that matters:
+Twenty-four stages. The last line is the one that matters:
 
 ```
-VERIFY_ALL_PASS -- 23/23 stages passed all gates
+VERIFY_ALL_PASS -- 24/24 stages passed all gates
 ```
 
 Anything other than `VERIFY_ALL_PASS` is a failure, and the script exits
@@ -93,7 +93,8 @@ bash tb/rv32i_regression/e2e.sh
 | 20 | `asic_top.sh` | **Chip top at TIA a1: firmware, digital and the behavioural AFE model into a tetrapolar load; reported impedance checked end to end** | `TB_ASIC_TOP: PASS` |
 | 21 | `asic_top_a2.sh` | Same at TIA a2: firmware rebuilt from `fw/` with `-DAGRIASIC_FW_TIA_CODE=1` (needs `riscv64-unknown-elf-gcc`) and the electrode load scaled 2x; the bench fails if the switches are not `010` | `TB_ASIC_TOP: PASS` |
 | 22 | `asic_top_a3.sh` | Same at TIA a3: gain code 2, load scaled 5x; the bench fails if the switches are not `100` | `TB_ASIC_TOP: PASS` |
-| 23 | `lint_asic_top.sh` | Chip-top lint, digital plus the behavioural AFE (stage 1 lints the synthesis target, which has no analog sources) | `=== asic top lint done ===` |
+| 23 | `asic_top_a1low.sh` | Same at TIA a1 with 1 kΩ contacts instead of 20 kΩ, load scaled 3x: the load settles within each excitation step, so this is the run where the E1 drive's time constant shows (GAP-A5). A fast drive reads about 17° off at 1 MHz and fails | `TB_ASIC_TOP: PASS` |
+| 24 | `lint_asic_top.sh` | Chip-top lint, digital plus the behavioural AFE (stage 1 lints the synthesis target, which has no analog sources) | `=== asic top lint done ===` |
 
 `e2e.sh` is the one to run if you only run one — it exercises the real firmware
 against the real engine through the real bus. It preloads IMEM, though, so it

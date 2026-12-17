@@ -437,7 +437,8 @@ the error moves by −4.2° on a1 and −2.4° on a2, close to the small model's
 where the mid-state strobe lands, the difference is under one converter code
 (the small model, which does not quantise, gives −1.4°). This bench's contacts are 20 kΩ and up, so it
 does not show what the slower drive is for: with 1 kΩ contacts, Spectre
-gives 4.3° at 1 MHz against 16° for a fast driver (see A5).
+gives 4.3° at 1 MHz against 16° for a fast driver. Stage 23 runs that load
+(see A5).
 
 The driver's output pole is now the excitation's only reconstruction
 filter; no separate filter has been specified.
@@ -463,8 +464,20 @@ gain and phase cancel, but its staircase does not: with low contact
 resistance the load settles inside each of the 16 steps and the chip reads
 it as if at DC. In Spectre, with 1 kΩ contacts at 1 MHz, an earlier
 candidate of about 320 Ω with 5 pF on E1 read 16° off; this one reads 4.3°.
-The chip-top bench's contacts are 20 kΩ and up, where the drive matters
-much less (see the A12 tables).
+The chip-top bench's 20 kΩ contacts barely show it (see the A12 tables), so
+verify_all stage 23 (`asic_top_a1low.sh`) runs a1 with 1 kΩ contacts, the
+load scaled 3× to keep the current in range. The network's time constant
+falls from 33 ns to 4.5 ns. Phase and |Z| error, 2026-12-17:
+
+| E1 drive in the model | 10 MHz | 1 MHz | 312.5 kHz | Result |
+|---|---|---|---|---|
+| Driver candidate, 16.3 ns | 3.5° (4.3 %) | 4.0° (−2.1 %) | 5.5° (0.6 %) | pass |
+| 320 Ω, no capacitor on E1, 1.8 ns | **10.2° (22.1 %)** | **17.2°** (4.8 %) | 5.5° (0.6 %) | **fail** |
+
+312.5 kHz is the same with either: there the load settles fully within each
+of the 16 steps and reads as DC, whatever the drive. The stage is a guard on
+the drive's time constant, not a soil characterisation; 1 kΩ contacts is an
+illustrative value.
 
 This matters more than it looks: the excitation amplitude sets the dV the PGA
 sees, and the PGA has a fixed gain (3.87 dB post-extraction) with no digital

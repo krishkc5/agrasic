@@ -20,7 +20,8 @@
 //     code 0 fails here instead of passing as a second a1 run.
 //
 // +load_scale=<k> (default 1) scales the electrode load for the higher-gain
-// settings; see the load below.
+// settings, and +contact_ohm=<ohm> (default 20000) sets the contacts before
+// that scaling, for the low-contact-resistance run; see the load below.
 //
 // Also reported, not gated: each channel's code range against the 26..230
 // fast-path target. GAP-A9 is a target, not a measured limit, so leaving it
@@ -89,14 +90,29 @@ module tb_agriasic_asic_top;
   // At k = 1, a2 would peak within a few codes of the fast-path ceiling and a3
   // would clip at code 255; that is a property of the load, not of the chip.
   //
+  // LOW CONTACT RESISTANCE. +contact_ohm=<ohm> replaces the 20 kohm contacts
+  // before scaling. asic_top.sh a1low runs 1 kohm contacts at k = 3 (3 kohm,
+  // 19.8 kohm || 2.5 pF): the network's time constant falls from about 33 ns
+  // to 4.5 ns, so the load settles inside each step of the 16-step excitation
+  // and the chip reads it closer to DC. That is the case where the E1 drive's
+  // own time constant matters (GAP-A5): a slow drive smooths the staircase. At
+  // k = 1 the a1 current would peak near 590 mV, past the 368 mV available;
+  // k = 3 keeps it near 195 mV. With the 2026-12-17 driver candidate (16.3 ns)
+  // this run reads 3.5 / 4.0 / 5.5 deg off (2026-12-17). A fast drive (320 ohm,
+  // nothing on E1 but the pad and board, 1.8 ns) reads 10.2 deg and 22 % off
+  // at 10 MHz and 17.2 deg at 1 MHz, and fails. 312.5 kHz reads 5.5 deg off
+  // with either: the load settles fully within each step and reads as DC.
+  //
   // History: resized 2026-11-30 by 20x the same way (from 1 kohm / 330 ohm /
   // 150 pF, sized to the handoff model's 1637 ohm). The per-setting scale was
-  // added 2026-12-12 with a3's return and the post-extraction gains.
+  // added 2026-12-12 with a3's return and the post-extraction gains, and the
+  // contact override on 2026-12-17.
   // ---------------------------------------------------------------------------
   localparam real BaseContactOhm = 2.0e4;
   localparam real BaseSoilSegOhm = 6.6e3;
   localparam real BaseSoilSegF   = 7.5e-12;
   int  load_scale = 1;                  // +load_scale=<k>, set before reset
+  int  contact_ohm = int'(BaseContactOhm);   // +contact_ohm=<ohm>, before scaling
   real ContactOhm = BaseContactOhm;
   real SoilSegOhm = BaseSoilSegOhm;
   real SoilSegF   = BaseSoilSegF;
@@ -111,8 +127,9 @@ module tb_agriasic_asic_top;
   // stepped exactly for an input held over the step.
   real v_seg = 0.0;
   real v_d, v_inf;
-  // Invariant under load_scale (k cancels), so it is taken from the base values.
-  localparam real SegRate =
+  // Invariant under load_scale (k cancels) but not under +contact_ohm, so it is
+  // recomputed once the plusargs are read, before the first analog step.
+  real SegRate =
       (3.0 / (2.0 * BaseContactOhm) + 1.0 / BaseSoilSegOhm) / BaseSoilSegF;   // 1/s
 
   initial begin
@@ -392,11 +409,14 @@ module tb_agriasic_asic_top;
     $display("[TB] expecting TIA switches %b", expect_tia_rf);
     if (!$value$plusargs("load_scale=%d", load_scale)) load_scale = 1;
     if (load_scale < 1) load_scale = 1;
-    ContactOhm = BaseContactOhm * real'(load_scale);
+    if (!$value$plusargs("contact_ohm=%d", contact_ohm)) contact_ohm = int'(BaseContactOhm);
+    if (contact_ohm < 1) contact_ohm = 1;
+    ContactOhm = real'(contact_ohm) * real'(load_scale);
     SoilSegOhm = BaseSoilSegOhm * real'(load_scale);
     SoilSegF   = BaseSoilSegF / real'(load_scale);
-    $display("[TB] load scale %0d: contacts %0.0f ohm, soil segment %0.0f ohm || %0.3f pF",
-             load_scale, ContactOhm, SoilSegOhm, SoilSegF * 1.0e12);
+    SegRate    = (3.0 / (2.0 * ContactOhm) + 1.0 / SoilSegOhm) / SoilSegF;
+    $display("[TB] load scale %0d: contacts %0.0f ohm, soil segment %0.0f ohm || %0.3f pF (%0.1f ns)",
+             load_scale, ContactOhm, SoilSegOhm, SoilSegF * 1.0e12, 1.0e9 / SegRate);
 
     rst_n   = 1'b1;
     start_i = 1'b1;

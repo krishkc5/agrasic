@@ -7,7 +7,7 @@
 //
 //   GENERATED FILE -- do not edit by hand.
 //     source : fw/golden/agriasic_fw_golden.hex (148 words, 592 bytes)
-//     sha256 : 81cffa2c0fc85ca32f1c50db801f3d6a57f59fe6737293b8dbcdf74df31aac52
+//     sha256 : 2e4dedb7d6b859a88726dd706f2dede7a89722f21a2217973e26aa74ce24cb61
 //     regen  : python3 fw/gen_boot_rom.py
 //
 // Why a table and not a memory array:
@@ -114,7 +114,7 @@ module agriasic_boot_rom #(
       8'd55: data_o = 32'h800007B7;
       8'd56: data_o = 32'h0E37C798;
       8'd57: data_o = 32'h07B78000;
-      8'd58: data_o = 32'h47058000;
+      8'd58: data_o = 32'h47098000;
       8'd59: data_o = 32'h0E13CB98;
       8'd60: data_o = 32'h079303CE;
       8'd61: data_o = 32'h66C12000;

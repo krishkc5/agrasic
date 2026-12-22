@@ -1,13 +1,14 @@
 #!/bin/bash -l
 # Post-route simulation of the padded chip with SDF (Xcelium).
-# usage: run_gate.sh <digital build> <integration dir> <sdf> <min|max> <ext|std|exttia> <out dir>
+# usage: run_gate.sh <digital build> <integration dir> <sdf> <min|max> <ext|std|exttia|rom> <out dir>
+# COMP_NS: comparator delay of the AFE model in ns (default 23.5, slow corner)
 # Expects in this script's folder: tb_chip_gate.sv adc_model.sv tb_spi_flash_model.sv flash_ext.hex flash_std.hex
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 N=$1; I=$2; SDF=$3; C=$4; FW=$5; O=$6
 T=/vast/projects/radway/tsmc/N180/TSMCHOME/digital/Front_End/verilog
 mkdir -p "$O/.cad-home" && cd "$O" || exit 2
-cp "$HERE/flash_${FW/exttia/std}.hex" flash.hex
+case $FW in ext) cp "$HERE/flash_ext.hex" flash.hex;; *) cp "$HERE/flash_std.hex" flash.hex;; esac
 case $C in max) K=MAXIMUM;; min) K=MINIMUM;; esac
 cat > sdf.cmd <<X
 COMPILED_SDF_FILE = "dig.sdf.X",
@@ -21,7 +22,7 @@ apptainer exec --home "$O/.cad-home" --bind /vast:/vast --pwd "$O" \
   source /vast/projects/radway/cad-tools/etc/cad-container-shell-init.sh
   module use /vast/projects/radway/cad-tools/etc/modulefiles; module load xcelium
   xmsdfc -output dig.sdf.X '$SDF' > sdfc.log 2>&1
-  xrun -64bit -sv -timescale 1ns/1ps -override_precision -define NTC -define RECREM \
+  xrun -64bit -sv -timescale 1ns/1ps -override_precision -define NTC -define RECREM -define COMP_NS=${COMP_NS:-23.5} \
     -access +r -sdf_cmd_file sdf.cmd -neg_tchk -negdelay -xminitialize 0 -top tb_chip_gate \
     $T/tcb018gbwp7t_270a/tcb018gbwp7t.v $T/tph018nv3_sl_280a/tph018nv3_sl.v \
     $N/build/pnr/agriasic_digital_rv32i_top.pnr.v $I/build/chip/agriasic_chip_top.pnr.v \

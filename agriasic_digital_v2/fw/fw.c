@@ -427,7 +427,9 @@ int main(void)
        moving timing into software. */
     REG_PAIR_LOG2 = 2;   /* 2^2 = 4 sample pairs per measurement */
     REG_SETTLE    = 2;   /* settle periods after start/freq change (Rev 4.3 Phase 4) */
-    REG_CONV      = 1;   /* SAR conversion latency in cycles */
+    REG_CONV      = 2;   /* comparator wait: a bit trial is REG_CONV + 3 clocks.
+                            1 is too short for the extracted AFE at the slow
+                            corner; 3 no longer fits the sample-pair spacing */
 
     /* Rev 5 analog front end: TIA gain AGRIASIC_FW_TIA_CODE (a1, the lower
        transimpedance, unless overridden), full sine amplitude, 2 cycles of

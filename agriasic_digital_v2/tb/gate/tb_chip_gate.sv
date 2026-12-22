@@ -9,9 +9,10 @@
 //             on VIN_T: the host sets EXT_ADC[2] during the boot delay and the
 //             on-die current channel is dead. Routing only; the analog delay of
 //             that path is in tb_agriasic_asic_top (+ext_tia).
+//   +rom      BOOT_SEL low: the firmware in the on-die boot ROM, on-die converter.
 //   (none)    shipped firmware, on-die converter (agriasic_afe_top stub below).
 //
-// The boot delay is the real 5 ms. Pad inputs change 2 ns after a clock edge,
+// The flash boot delay is the real 5 ms. Pad inputs change 2 ns after a clock edge,
 // as the SDC assumes, so a timing violation is a real one, not a synchroniser.
 // Host results come over the host SPI pins; the hierarchy is only used for
 // dbg_busy (not bonded out) and the AFE pins.
@@ -19,7 +20,11 @@
 `timescale 1ns / 1ps
 
 // Digital face of the AFE: samples both channels on afe_sample, captures the
-// selected one at conv_start, compares 4.5 ns (the .lib arc) after a DAC change.
+// selected one at conv_start, compares COMP_NS after a DAC change. The default is
+// the slow-corner delay of the extracted AFE, code edge to comparator edge.
+`ifndef COMP_NS
+`define COMP_NS 23.5
+`endif
 module agriasic_afe_top (
   input  [7:0] afe_sine_code_i, input [1:0] afe_mux_sel_i, input afe_sample_i, afe_adc_enable_i,
   input  [7:0] afe_adc_dac_i, output reg afe_adc_comp_o, input afe_conv_start_i,
@@ -43,7 +48,7 @@ module agriasic_afe_top (
     #3 conv = (afe_mux_sel_i == 2'd1) ? held_i : (afe_mux_sel_i == 2'd2) ? held_t : held_v;
   end
   always @(afe_adc_dac_i, conv, afe_adc_enable_i)
-    afe_adc_comp_o <= #4.5 (afe_adc_enable_i === 1'b1) && (conv >= real'(afe_adc_dac_i));
+    afe_adc_comp_o <= #(`COMP_NS) (afe_adc_enable_i === 1'b1) && (conv >= real'(afe_adc_dac_i));
 endmodule
 
 
@@ -55,14 +60,14 @@ module tb_chip_gate;
 
   logic clk = 0, rst_n = 1, start_i = 1;
   int   errors = 0;
-  bit   ext, exttia;
+  bit   ext, exttia, rom;
   always #(T_CLK/2) clk = ~clk;
 
   logic hsclk = 0, hcs_n = 1, hmosi = 0, fmiso = 0;
   wire  pad_clk = clk, pad_rst_n = rst_n, pad_start = start_i;
   wire  pad_spi_sclk = hsclk, pad_spi_cs_n = hcs_n, pad_spi_mosi = hmosi, pad_spi_miso;
   wire  pad_flash_miso = fmiso, pad_flash_sck, pad_flash_cs_n, pad_flash_mosi, pad_boot_fail;
-  wire  pad_boot_sel = 1'b1, pad_jtag_tck = 1'b0, pad_jtag_tms = 1'b1, pad_jtag_tdi = 1'b0;
+  wire  pad_boot_sel = !rom, pad_jtag_tck = 1'b0, pad_jtag_tms = 1'b1, pad_jtag_tdi = 1'b0;
   wire  pad_jtag_trst_n = rst_n, pad_jtag_tdo;
   wire  pad_vin_t, pad_vrefh, pad_vrefl, pad_e1, pad_e2, pad_e3, pad_e4, pad_vcm, pad_ibias;
 
@@ -150,6 +155,7 @@ module tb_chip_gate;
   endtask
 
   localparam logic [31:0] RAM = 32'h0001_0000, R_CTRL = 32'h8000_0000, R_DIV = 32'h8000_000C,
+      R_CONV = 32'h8000_0010,
       R_BSTAT = 32'h8000_0020, R_BOOT = 32'h8000_0024, R_EXT = 32'h8000_0040,
       R_FRAME = 32'h8000_0044, R_RAW = 32'h8000_0048, R_EXC = 32'h8000_004C;
 
@@ -202,6 +208,7 @@ module tb_chip_gate;
     logic [31:0] v;
     int s0;
     exttia = $test$plusargs("exttia");
+    rom    = $test$plusargs("rom");
     ext    = $test$plusargs("ext") && !exttia;   // plusargs match by prefix
     dut.u_core.u_afe.tia_dead = exttia;
     d(12); rst_n = 0; start_i = 0; d(10); rst_n = 1; d(5); start_i = 1;
@@ -210,10 +217,13 @@ module tb_chip_gate;
       hwrite(R_EXT, 32'h0028_0404);
       hread(R_EXT, v); check($sformatf("EXT_ADC reads %08x", v), v == 32'h0028_0404);
       #5.1ms;
-    end else #5.2ms;
+    end else if (rom) #1us;
+    else #5.2ms;
     short_sweep(ext ? 1 : 2);
     hread(R_BSTAT, v);
-    check($sformatf("boot status %08x: done, from flash, no fail", v), v[3:0] == 7 && !v[10]);
+    if (rom) check($sformatf("boot status %08x: done, from ROM, no fail", v), v[3:0] == 7 && v[13:12] == 1 && !v[10]);
+    else     check($sformatf("boot status %08x: done, from flash, no fail", v), v[3:0] == 7 && !v[10]);
+    hread(R_CONV, v); check($sformatf("firmware set REG_CONV to %0d", v), v == 2);
 
     if (exttia) begin
       check($sformatf("current only from VIN_T: %0d conversions there, %0d on the on-die TIA",

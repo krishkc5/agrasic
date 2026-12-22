@@ -31,7 +31,7 @@
 // -----------------------------------------------------------------------------
 module agriasic_imem #(
   parameter int unsigned NUM_WORDS = 256,
-  parameter string       INIT_FILE = "agriasic_fw.hex"
+  parameter              INIT_FILE = "agriasic_fw.hex"
 ) (
   input  logic        clk,
   input  logic        rst_n,

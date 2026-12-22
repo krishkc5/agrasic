@@ -158,6 +158,9 @@ module agriasic_spi_boot #(
   // --------------------------------------------------------------------------
   // SPI byte engine (shared by the boot FSM and the firmware peripheral)
   // --------------------------------------------------------------------------
+  // declared ahead of first use (Genus does not allow use before declaration)
+  logic        boot_from_flash;
+  logic        from_rom_q;
   logic        eng_start;
   logic [7:0]  eng_tx;
   logic [7:0]  eng_div;
@@ -512,8 +515,8 @@ module agriasic_spi_boot #(
 
   // Which source this boot is using. from_rom_q distinguishes the two at
   // S_VERIFY, where the CRC applies to a flash image only.
-  wire boot_from_flash = (strap_q || force_flash_q) && !force_rom_q;
-  wire from_rom_q      = (source_q == 2'd1);
+  assign boot_from_flash = (strap_q || force_flash_q) && !force_rom_q;
+  assign from_rom_q      = (source_q == 2'd1);
 
   // Bus write, the same for both sources: word_q at off_q-4. The flash path
   // assembles word_q from four received bytes; the ROM path captures it from

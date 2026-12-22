@@ -13,7 +13,7 @@ module agriasic_digital_rv32i_top #(
   parameter int unsigned ADC_WIDTH         = 8,
   parameter int unsigned BOOT_DELAY_CYCLES = 800_000,  // flash power-up wait, shortened in simulation
   parameter bit          IMEM_PRELOADED    = 1'b0,     // simulation only: skip-boot releases the core
-  parameter string       IMEM_INIT_FILE    = "agriasic_fw.hex", // simulation only ("" = start empty)
+  parameter              IMEM_INIT_FILE    = "agriasic_fw.hex", // simulation only ("" = start empty)
   parameter int unsigned ROM_WORDS         = 256,      // golden boot ROM depth
   parameter int unsigned ROM_USED_WORDS    = 148       // words the golden image occupies
 ) (

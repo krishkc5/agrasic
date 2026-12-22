@@ -34,7 +34,7 @@ module agriasic_asic_top #(
   parameter int unsigned ADC_WIDTH         = 8,
   parameter int unsigned BOOT_DELAY_CYCLES = 800_000,
   parameter bit          IMEM_PRELOADED    = 1'b0,
-  parameter string       IMEM_INIT_FILE    = "agriasic_fw.hex",
+  parameter              IMEM_INIT_FILE    = "agriasic_fw.hex",
   parameter int unsigned ROM_WORDS         = 256,
   parameter int unsigned ROM_USED_WORDS    = 148,
   // Forwarded to the AFE behavioural model; ignored by the .lib view.

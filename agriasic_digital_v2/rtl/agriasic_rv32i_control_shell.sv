@@ -104,7 +104,7 @@ module agriasic_rv32i_control_shell #(
   parameter int unsigned ROM_WORDS         = 256,      // golden boot ROM depth
   parameter int unsigned ROM_USED_WORDS    = 148,      // words the golden image occupies
   parameter bit          IMEM_PRELOADED    = 1'b0,     // simulation: IMEM filled by $readmemh
-  parameter string       IMEM_INIT_FILE    = "agriasic_fw.hex"  // simulation preload ("" = none)
+  parameter              IMEM_INIT_FILE    = "agriasic_fw.hex"  // simulation preload ("" = none)
 ) (
   input  logic                 clk,
   input  logic                 rst_n,

@@ -524,10 +524,25 @@ that did not fail, and a re-boot takes them back.
 
 | Address | Name | Access | Bits |
 |---|---|---|---|
-| `0x8000_0040` | `EXT_ADC` | RW | [0] enable, [1] direct (no inverter), [5:4] digital gain 1/2/4/8, [15:8] SCK half period in clk (reset 4), [23:16] clk between sample and read (reset 40), [31] R: pins handed over. Any accepted write clears LINK_ERR |
+| `0x8000_0040` | `EXT_ADC` | RW | [0] enable, [1] direct (no inverter), [2] on-die ADC reads the current channel from VIN_T (external TIA), [5:4] digital gain 1/2/4/8, [15:8] SCK half period in clk (reset 4), [23:16] clk between sample and read (reset 40), [31] R: pins handed over. Any accepted write clears LINK_ERR |
 | `0x8000_0044` | `EXT_FRAME` | RW | W: send a 24-bit ADC register frame. R: [23:0] bits received, [30] LINK_ERR (sticky: padding bits not zero), [31] busy |
 | `0x8000_0048` | `EXT_RAW` | R | last sample pair at full resolution, {ADC B, ADC A}, two's complement |
 | `0x8000_004C` | `EXC_TEST` | RW | [7:0] DAC code, [8] hold E1 at that code (multimeter check), [9] keep the sine running with no measurement (scope check) |
+
+**Choosing on-die or external parts.** On-die is the default out of reset.
+
+| Case | `EXT_ADC` | Firmware | Board |
+|---|---|---|---|
+| 1. all on-die | reset value | shipped image | nothing on VIN_T |
+| 2. on-die TIA, external ADC | [0] = 1 | `AGRIASIC_FW_EXT_ADC=1` | buffer VIN_T into ADC B; amplify E2 - E3 into ADC A |
+| 3. external TIA and ADC | [0] = 1 | `AGRIASIC_FW_EXT_ADC=1` | E4 electrode to the external TIA, its output to ADC B; amplify E2 - E3 into ADC A |
+| 4. external TIA, on-die ADC | [2] = 1, [0] = 0 | shipped image, one host or JTAG write before start | E4 electrode to the external TIA, its output drives VIN_T, inside 0.5 to 1.3 V |
+
+VIN_T connects to the on-die TIA chain's output through 2.5 kohm on the die
+(case 2). In case 4 the external amplifier simply overdrives that resistor. Mux
+input 2 has no sample-and-hold, so in case 4 the current is captured a fixed
+time after dV (260 ns in the chip-top bench): calibrate the phase per frequency
+against a known resistor. Expect up to half a drive step (11.25 deg) of residual.
 
 Writes to these are ignored while a measurement is busy. The accumulators take
 8 bits, so the ADC's 16-bit result is truncated after the digital gain; set the

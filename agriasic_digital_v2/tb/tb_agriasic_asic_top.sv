@@ -23,6 +23,13 @@
 // settings, and +contact_ohm=<ohm> (default 20000) sets the contacts before
 // that scaling, for the low-contact-resistance run; see the load below.
 //
+// +ext_tia: the on-die TIA is dead (no current reaches it) and an external one
+// drives VIN_T. The host sets EXT_ADC[2] over SPI, so the on-die ADC takes the
+// current channel from mux input 2. That input has no hold: the current is
+// captured a fixed time after dV and the check removes that phase. Where the
+// load settles inside each step of the 16-step drive, the delay counts in whole
+// steps instead, so this run is allowed half a step (11.25 deg) more.
+//
 // Also reported, not gated: each channel's code range against the 26..230
 // fast-path target. GAP-A9 is a target, not a measured limit, so leaving it
 // is information rather than a failure.
@@ -53,6 +60,8 @@ module tb_agriasic_asic_top;
   localparam int  PointsChecked = 3;
   localparam real ZMagTol       = 0.10;  // fraction
   localparam real ZPhaseTolDeg  = 10.0;
+  localparam real HalfStepDeg   = 360.0 / 16.0 / 2.0;
+  real phase_tol = ZPhaseTolDeg;       // plus HalfStepDeg with +ext_tia
 
   logic clk = 1'b0;
   logic rst_n;
@@ -120,6 +129,9 @@ module tb_agriasic_asic_top;
   real e1_drive;                        // from the chip
   real e2_sense, e3_sense, e4_iin;
   real vin_t = 0.90;
+  real i_e4 = 0.0;                      // electrode current, wherever it goes
+  bit  ext_tia = 1'b0;                  // +ext_tia
+  localparam real ExtTiaOhm = 2.0e4;
 
   // All three segments carry the same current, so they share one state: the
   // voltage across each. With v_d the drive about VCM,
@@ -143,8 +155,10 @@ module tb_agriasic_asic_top;
     v_d   = e1_drive - VCM_NOM_V;
     v_inf = (v_d / (2.0 * ContactOhm)) / (3.0 / (2.0 * ContactOhm) + 1.0 / SoilSegOhm);
     v_seg = v_inf + (v_seg - v_inf) * $exp(-SegRate * ANALOG_STEP_NS * 1.0e-9);
-    e4_iin   = (v_d - 3.0 * v_seg) / (2.0 * ContactOhm);   // amperes, into E4
-    e2_sense = e1_drive - e4_iin * ContactOhm - v_seg;
+    i_e4     = (v_d - 3.0 * v_seg) / (2.0 * ContactOhm);   // amperes, into E4
+    e4_iin   = ext_tia ? 0.0 : i_e4;
+    vin_t    = ext_tia ? VCM_NOM_V + ExtTiaOhm * i_e4 : 0.90;
+    e2_sense = e1_drive - i_e4 * ContactOhm - v_seg;
     e3_sense = e2_sense - v_seg;
   end
 
@@ -159,6 +173,22 @@ module tb_agriasic_asic_top;
   logic [1:0]  cfg_amp;
   logic        jtag_tdo, flash_sck, flash_cs_n, flash_mosi, boot_fail;
   logic        spi_miso, spi_miso_oe;
+  logic        hsclk = 1'b0, hcs_n = 1'b1, hmosi = 1'b0;
+
+  // Host SPI write: command 02, address, data low byte first
+  task automatic host_write(input logic [31:0] a, input logic [31:0] d);
+    logic [71:0] tx;
+    tx = {8'h02, a, d[7:0], d[15:8], d[23:16], d[31:24]};
+    hcs_n = 1'b0; #480;
+    for (int k = 0; k < 9; k++) begin
+      for (int b = 0; b < 8; b++) begin
+        hmosi = tx[71]; tx = tx << 1;
+        #80; hsclk = 1'b1; #80; hsclk = 1'b0; #80;
+      end
+      #480;
+    end
+    hcs_n = 1'b1; #800;
+  endtask
 
   agriasic_asic_top #(
     .BOOT_DELAY_CYCLES (64),
@@ -175,7 +205,7 @@ module tb_agriasic_asic_top;
     .gpio_flash_mosi_o (flash_mosi), .gpio_flash_miso_i (1'b1),
     .gpio_boot_fail_o (boot_fail),
 
-    .gpio_spi_sclk_i (1'b0), .gpio_spi_cs_n_i (1'b1), .gpio_spi_mosi_i (1'b0),
+    .gpio_spi_sclk_i (hsclk), .gpio_spi_cs_n_i (hcs_n), .gpio_spi_mosi_i (hmosi),
     .gpio_spi_miso_o (spi_miso), .gpio_spi_miso_oe_o (spi_miso_oe),
 
     .afe_e1_drive_o (e1_drive),
@@ -211,10 +241,15 @@ module tb_agriasic_asic_top;
   int  v_code_min = 255, v_code_max = 0, i_code_min = 255, i_code_max = 0;
   real strobe_v, strobe_i, cap_v;
   logic [1:0] cap_sel;
+  // Strobe to VIN_T capture: must be the same in every pair
+  realtime t_samp = 0.0;
+  real     vt_delay_ns = 0.0;
+  int      vt_captures = 0, vt_jitter = 0, wrong_input = 0;
 
   always @(posedge dut.u_afe.chain.sense.holding) samples_taken++;
 
   always @(posedge dut.afe_sample) begin
+    t_samp = $realtime;
     #0.001;                             // after the model's capture, same step
     strobe_v = dut.u_afe.chain.sense.held_v;
     strobe_i = dut.u_afe.chain.sense.held_i;
@@ -224,6 +259,13 @@ module tb_agriasic_asic_top;
     captures++;
     cap_v   = dut.u_afe.chain.sense.adc_v;
     cap_sel = dut.u_afe.chain.sense.selected;
+    if (cap_sel == (ext_tia ? 2'd1 : 2'd2)) wrong_input++;
+    if (cap_sel == 2'd2) begin
+      vt_captures++;
+      if (vt_captures > 1 && ($realtime - t_samp - vt_delay_ns > ClkNs || vt_delay_ns - ($realtime - t_samp) > ClkNs))
+        vt_jitter++;
+      vt_delay_ns = $realtime - t_samp;
+    end
     if ((cap_sel == 2'd0 && cap_v != strobe_v) || (cap_sel == 2'd1 && cap_v != strobe_i)) begin
       hold_lost++;
       if (hold_lost <= 3)
@@ -243,7 +285,7 @@ module tb_agriasic_asic_top;
       ideal = (x < 0.0) ? 0 : ((x >= 255.0) ? 255 : int'($floor(x)));
       got   = int'(dut.u_digital.u_measurement_top.u_sar_controller.code_o);
       if (got == 0 || got == 255) clipped++;
-      if (cap_sel == 2'd1) begin
+      if (cap_sel != 2'd0) begin
         if (got < i_code_min) i_code_min = got;
         if (got > i_code_max) i_code_max = got;
       end else begin
@@ -332,6 +374,7 @@ module tb_agriasic_asic_top;
     end else begin
       rt = dut.u_afe.chain.TIA_G_A1;  tt = dut.u_afe.chain.TIA_T_A1;
     end
+    if (ext_tia) begin rt = ExtTiaOhm; tt = 0.0; end
     av = dut.u_afe.chain.PGA_GAIN;
     tv = dut.u_afe.chain.PGA_TAU_NS;
     if (dut.afe_tia_rf != expect_tia_rf) begin
@@ -369,14 +412,16 @@ module tb_agriasic_asic_top;
 
     mag_err = $sqrt(mr * mr + mi * mi) / $sqrt(zr * zr + zi * zi) - 1.0;
     ph_err  = phase_deg(mr, mi) - phase_deg(zr, zi);
-    if (ph_err > 180.0)  ph_err -= 360.0;
-    if (ph_err < -180.0) ph_err += 360.0;
+    // The current was captured vt_delay_ns after dV, so Z reads that much low
+    if (ext_tia) ph_err += 360.0 * f * vt_delay_ns * 1.0e-9;
+    while (ph_err > 180.0)  ph_err -= 360.0;
+    while (ph_err < -180.0) ph_err += 360.0;
 
     $display("  N=%0d, %0.1f kHz: |Z| %0.1f ohm (expected %0.1f, error %0.1f %%), phase %0.2f deg (expected %0.2f, error %0.2f deg)",
              n_div, f / 1.0e3, $sqrt(mr * mr + mi * mi), $sqrt(zr * zr + zi * zi),
              100.0 * mag_err, phase_deg(mr, mi), phase_deg(zr, zi), ph_err);
     if (mag_err > ZMagTol || mag_err < -ZMagTol
-        || ph_err > ZPhaseTolDeg || ph_err < -ZPhaseTolDeg)
+        || ph_err > phase_tol || ph_err < -phase_tol)
       z_fail++;
   endtask
 
@@ -409,6 +454,8 @@ module tb_agriasic_asic_top;
     $display("[TB] expecting TIA switches %b", expect_tia_rf);
     if (!$value$plusargs("load_scale=%d", load_scale)) load_scale = 1;
     if (load_scale < 1) load_scale = 1;
+    ext_tia = $test$plusargs("ext_tia");
+    if (ext_tia) phase_tol = ZPhaseTolDeg + HalfStepDeg;
     if (!$value$plusargs("contact_ohm=%d", contact_ohm)) contact_ohm = int'(BaseContactOhm);
     if (contact_ohm < 1) contact_ohm = 1;
     ContactOhm = real'(contact_ohm) * real'(load_scale);
@@ -431,6 +478,10 @@ module tb_agriasic_asic_top;
     expect_true(e1_drive > 0.1 && e1_drive < 1.7, "E1 drive inside the rails");
 
     // start_i is a LEVEL, not a pulse: it gates the core's reset.
+    if (ext_tia) begin
+      host_write(32'h8000_0040, 32'h0028_0404);   // EXT_ADC: reset values plus [2]
+      expect_true(dut.u_digital.cur_vin_t, "host SPI selected VIN_T for the current channel");
+    end
     $display("[TB] releasing start, firmware begins");
     start_i = 1'b1;
 
@@ -485,7 +536,14 @@ module tb_agriasic_asic_top;
                           expect_tia_rf, tia_rf_wrong));
     expect_true(measurements > 0 && z_fail == 0,
                 $sformatf("reported impedance within %0.0f %% and %0.0f deg of the soil segment (%0d outside)",
-                          100.0 * ZMagTol, ZPhaseTolDeg, z_fail));
+                          100.0 * ZMagTol, phase_tol, z_fail));
+
+    expect_true(wrong_input == 0, $sformatf("current channel always read from %s (%0d wrong)",
+                                            ext_tia ? "VIN_T" : "the on-die TIA", wrong_input));
+    if (ext_tia)
+      expect_true(vt_captures > 0 && vt_jitter == 0,
+                  $sformatf("VIN_T captured a constant %0.1f ns after dV (%0d captures, %0d off)",
+                            vt_delay_ns, vt_captures, vt_jitter));
 
     if (errs == 0) $display("TB_ASIC_TOP: PASS");
     else           $display("TB_ASIC_TOP: FAIL (%0d)", errs);

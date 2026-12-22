@@ -86,6 +86,8 @@
 //                               [1]     direct: BOOT_FAIL drives the ADC's
 //                                       active-low select itself. 0 = through an
 //                                       inverter on the board
+//                               [2]     on-die ADC takes the current channel from
+//                                       VIN_T (mux input 2): an external TIA
 //                               [5:4]   digital gain 1, 2, 4, 8
 //                               [15:8]  SCK half period, clk
 //                               [23:16] select high between sample and read, clk
@@ -189,6 +191,7 @@ module agriasic_rv32i_mmio #(
   // Fallback converter and E1 driver test
   output logic        ext_en_o,
   output logic        ext_direct_o,
+  output logic        cur_vin_t_o,
   output logic [1:0]  ext_gain_o,
   output logic [7:0]  ext_half_o,
   output logic [7:0]  ext_wait_o,
@@ -423,6 +426,7 @@ module agriasic_rv32i_mmio #(
 
   assign ext_en_o        = ext_cfg_q[0];
   assign ext_direct_o    = ext_cfg_q[1];
+  assign cur_vin_t_o     = ext_cfg_q[2];
   assign ext_gain_o      = ext_cfg_q[5:4];
   assign ext_half_o      = ext_cfg_q[15:8];
   assign ext_wait_o      = ext_cfg_q[23:16];
@@ -448,7 +452,7 @@ module agriasic_rv32i_mmio #(
       ext_frame_start_o <= ext_wr && (periph_reg == REG_EXT_FRAME) && !ext_frame_busy;
       if (ext_wr) begin
         if (periph_reg == REG_EXT_ADC)
-          ext_cfg_q <= {data_wdata_i[23:8], 2'd0, data_wdata_i[5:4], 2'd0, data_wdata_i[1:0]};
+          ext_cfg_q <= {data_wdata_i[23:8], 2'd0, data_wdata_i[5:4], 1'b0, data_wdata_i[2:0]};
         if ((periph_reg == REG_EXT_FRAME) && !ext_frame_busy) ext_frame_tx_o <= data_wdata_i[23:0];
         if (periph_reg == REG_EXC_TEST) exc_test_q <= data_wdata_i[9:0];
       end

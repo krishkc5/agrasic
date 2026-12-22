@@ -75,6 +75,7 @@ module tb_accum_edge_cases;
     .exc_hold_code_i    ('0),
     .exc_free_run_i     (1'b0),
     .ext_en_i           (1'b0),
+    .cur_vin_t_i        (1'b0),
     .ext_req_o          (),
     .ext_take_o         (),
     .ext_channel_o      (),

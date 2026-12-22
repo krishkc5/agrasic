@@ -1,0 +1,35 @@
+#!/bin/bash -l
+# Post-route simulation of the padded chip with SDF (Xcelium).
+# usage: run_gate.sh <digital build> <integration dir> <sdf> <min|max> <ext|std|exttia> <out dir>
+# Expects in this script's folder: tb_chip_gate.sv adc_model.sv tb_spi_flash_model.sv flash_ext.hex flash_std.hex
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd)
+N=$1; I=$2; SDF=$3; C=$4; FW=$5; O=$6
+T=/vast/projects/radway/tsmc/N180/TSMCHOME/digital/Front_End/verilog
+mkdir -p "$O/.cad-home" && cd "$O" || exit 2
+cp "$HERE/flash_${FW/exttia/std}.hex" flash.hex
+case $C in max) K=MAXIMUM;; min) K=MINIMUM;; esac
+cat > sdf.cmd <<X
+COMPILED_SDF_FILE = "dig.sdf.X",
+SCOPE = tb_chip_gate.dut.u_core.u_digital,
+LOG_FILE = "sdf.log",
+MTM_CONTROL = "$K";
+X
+module load apptainer/1.4.1
+apptainer exec --home "$O/.cad-home" --bind /vast:/vast --pwd "$O" \
+  /vast/projects/radway/cad-tools/cad-container-image-ood-latest.sif bash -c "
+  source /vast/projects/radway/cad-tools/etc/cad-container-shell-init.sh
+  module use /vast/projects/radway/cad-tools/etc/modulefiles; module load xcelium
+  xmsdfc -output dig.sdf.X '$SDF' > sdfc.log 2>&1
+  xrun -64bit -sv -timescale 1ns/1ps -override_precision -define NTC -define RECREM \
+    -access +r -sdf_cmd_file sdf.cmd -neg_tchk -negdelay -xminitialize 0 -top tb_chip_gate \
+    $T/tcb018gbwp7t_270a/tcb018gbwp7t.v $T/tph018nv3_sl_280a/tph018nv3_sl.v \
+    $N/build/pnr/agriasic_digital_rv32i_top.pnr.v $I/build/chip/agriasic_chip_top.pnr.v \
+    $HERE/adc_model.sv $HERE/tb_spi_flash_model.sv $HERE/tb_chip_gate.sv \
+    +$FW -l xrun.log > /dev/null 2>&1"
+echo "XRUN_EXIT $?"
+rm -rf xcelium.d
+grep -E '^\[TB\]' xrun.log
+echo "timing violations: $(grep -c 'Timing violation' xrun.log)"
+grep -E '\*E|\*F' xrun.log | head -20
+tail -5 sdf.log 2>/dev/null

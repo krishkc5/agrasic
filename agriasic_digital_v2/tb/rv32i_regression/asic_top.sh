@@ -5,7 +5,7 @@
 # model in rtl/analog/ and the real-valued analog ports on agriasic_asic_top;
 # the synthesis build defines nothing and uses lib/agriasic_afe_top.lib.
 #
-# Usage: asic_top.sh [a1|a2|a3|a1low]
+# Usage: asic_top.sh [a1|a2|a3|a1low|exttia]
 #   a1 (default)  the committed firmware image, TIA code 0 -> switches 001
 #   a2            firmware rebuilt from fw/ with -DAGRIASIC_FW_TIA_CODE=1,
 #                 TIA code 1 -> switches 010. Needs riscv64-unknown-elf-gcc.
@@ -13,6 +13,8 @@
 #   a1low         a1 with 1 kohm contacts instead of 20 kohm (+contact_ohm),
 #                 load x3: the low-contact-resistance case, where the E1
 #                 drive's time constant matters (GAP-A5).
+#   exttia        a1 with the on-die TIA dead and an external one on VIN_T
+#                 (+ext_tia); the committed firmware image, one host write.
 # The bench is told which switch pattern to expect (+tia_rf) and fails if the
 # run was at any other, so a firmware build that silently kept code 0 cannot
 # pass as an a2 or a3 run. Each setting runs against the electrode load scaled
@@ -23,12 +25,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BASE="$(cd "$SCRIPT_DIR/../.." && pwd)"
 SETTING="${1:-a1}"
 CONTACT=20000
+EXTRA=
 case "$SETTING" in
   a1)    TIA_CODE=0; TIA_RF=001; LOAD=1; W="$HOME/agriasic_asic_top" ;;
   a2)    TIA_CODE=1; TIA_RF=010; LOAD=2; W="$HOME/agriasic_asic_top_a2" ;;
   a3)    TIA_CODE=2; TIA_RF=100; LOAD=5; W="$HOME/agriasic_asic_top_a3" ;;
   a1low) TIA_CODE=0; TIA_RF=001; LOAD=3; CONTACT=1000; W="$HOME/agriasic_asic_top_a1low" ;;
-  *)     echo "usage: $0 [a1|a2|a3|a1low]"; echo "TB_ASIC_TOP: FAIL (unknown setting '$SETTING')"; exit 2 ;;
+  exttia) TIA_CODE=0; TIA_RF=001; LOAD=1; EXTRA=+ext_tia; W="$HOME/agriasic_asic_top_exttia" ;;
+  *)     echo "usage: $0 [a1|a2|a3|a1low|exttia]"; echo "TB_ASIC_TOP: FAIL (unknown setting '$SETTING')"; exit 2 ;;
 esac
 echo "=== TIA setting $SETTING: AFE_CTRL code $TIA_CODE, switches $TIA_RF, load x$LOAD, contacts $CONTACT ohm before scaling ==="
 rm -rf "$W"; mkdir -p "$W"
@@ -66,4 +70,4 @@ verilator --binary --timing --assert -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC
   tb_agriasic_asic_top.sv $AGRIASIC_RV32I_SOURCES \
   2>&1 | grep -E "^%(Error|Warning)|error:" | grep -vE "UNUSED(PARAM|SIGNAL)|DECLFILENAME|UNOPTFLAT" | head -20 || true
 echo "=== running ==="
-./obj_dir/sim_asic_top +tia_rf=$TIA_RF +load_scale=$LOAD +contact_ohm=$CONTACT 2>&1 | tail -60
+./obj_dir/sim_asic_top +tia_rf=$TIA_RF +load_scale=$LOAD +contact_ohm=$CONTACT $EXTRA 2>&1 | tail -60

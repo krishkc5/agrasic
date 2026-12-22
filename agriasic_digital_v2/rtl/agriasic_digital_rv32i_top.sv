@@ -95,6 +95,7 @@ module agriasic_digital_rv32i_top #(
   // E1 driver test and fallback converter
   logic        exc_hold, exc_free_run;
   logic [7:0]  exc_hold_code;
+  logic        cur_vin_t;
   logic        ext_en, ext_clear_err, ext_frame_start, ext_busy, ext_link_err;
   logic [1:0]  ext_gain, ext_channel;
   logic [7:0]  ext_half, ext_wait;
@@ -139,6 +140,7 @@ module agriasic_digital_rv32i_top #(
     .exc_hold_code_o         (exc_hold_code),
     .exc_free_run_o          (exc_free_run),
     .ext_en_o                (ext_en),
+    .cur_vin_t_o             (cur_vin_t),
     .ext_gain_o              (ext_gain),
     .ext_half_o              (ext_half),
     .ext_wait_o              (ext_wait),
@@ -228,6 +230,7 @@ module agriasic_digital_rv32i_top #(
     .exc_hold_i          (exc_hold),
     .exc_hold_code_i     (ADC_WIDTH'(exc_hold_code)),
     .exc_free_run_i      (exc_free_run),
+    .cur_vin_t_i         (cur_vin_t),
     .ext_en_i            (ext_en),
     .ext_req_o           (ext_req),
     .ext_take_o          (ext_take),

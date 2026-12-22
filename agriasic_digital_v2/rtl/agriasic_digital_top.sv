@@ -53,6 +53,11 @@ module agriasic_digital_top #(
   // Fallback converter (ext_adc_if). With ext_en_i high the sample requests
   // go out on ext_* and the on-die SAR sees none. Static during a run.
   input  logic                   ext_en_i,
+  // On-die ADC reads the current channel from mux input 2 (the VIN_T pad)
+  // instead of input 1: an external TIA in place of the on-die one. Input 2 has
+  // no sample-and-hold, so the current is captured one conversion after dV: a
+  // fixed delay, seen as a phase offset proportional to frequency.
+  input  logic                   cur_vin_t_i,
   output logic                   ext_req_o,
   output logic                   ext_take_o,
   output logic [1:0]             ext_channel_o,
@@ -126,7 +131,7 @@ module agriasic_digital_top #(
     .sample_req_i        (sample_req && !ext_en_i),
     .take_sample_i       (take_sample),
     .abort_i             (abort_i),
-    .channel_i           (channel),
+    .channel_i           ((cur_vin_t_i && channel == 2'd1) ? 2'd2 : channel),
     .conv_cycles_i       (cfg_conv_cycles_i),
     .mux_settle_cycles_i (cfg_mux_settle_i),
     .conv_start_o        (afe_conv_start_o),

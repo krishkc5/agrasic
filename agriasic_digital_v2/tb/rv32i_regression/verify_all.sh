@@ -176,6 +176,9 @@ stage_lint "24. CHIP TOP LINT (digital + behavioural AFE; stage 1 lints the synt
 stage "25. EXTERNAL ADC FALLBACK + E1 DRIVER TESTS (ADS9327 model on the flash pins, firmware rebuilt with AGRIASIC_FW_EXT_ADC=1, generator phase random per run)" \
   ext_adc.sh "^\[TB\]|EXT_ADC_" 60 "^EXT_ADC_PASS"
 
+stage "26. ON-DIE ADC, EXTERNAL TIA ON VIN_T (on-die TIA dead, host sets EXT_ADC[2], committed firmware; end-to-end impedance)" \
+  asic_top_exttia.sh "^=== TIA|  N=|  codes:|^ok  :|^FAIL|TB_ASIC_TOP" 20 "TB_ASIC_TOP: PASS"
+
 _hdr "SUMMARY"
 TOTAL=$((PASSED + ${#FAILED[@]}))
 if [ ${#FAILED[@]} -eq 0 ]; then

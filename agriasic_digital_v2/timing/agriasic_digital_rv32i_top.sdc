@@ -85,6 +85,13 @@ set_output_delay -clock flash_sck 2.0 \
 set_input_delay -clock flash_sck -clock_fall -max 10.0 [get_ports gpio_flash_miso_i]
 set_input_delay -clock flash_sck -clock_fall -min  0.0 [get_ports gpio_flash_miso_i]
 set_multicycle_path -setup -end 8 -from [get_ports gpio_flash_miso_i]
+# External ADC fallback (ext_adc_if) on the same pins. The ADC launches each
+# bit on the SCK RISE, and it is captured on the clk edge that raises SCK
+# again: 2 * EXT_ADC half period = 8 clk at the reset setting, so the multicycle
+# below covers it too. 17 ns clock-to-data (ADS9327) plus board and margin.
+# A half period under 4 is outside what this constrains.
+set_input_delay -clock flash_sck -max 25.0 -add_delay [get_ports gpio_flash_miso_i]
+set_input_delay -clock flash_sck -min  0.0 -add_delay [get_ports gpio_flash_miso_i]
 set_multicycle_path -hold  -end 7 -from [get_ports gpio_flash_miso_i]
 
 # -----------------------------------------------------------------------------

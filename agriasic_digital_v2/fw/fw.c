@@ -90,6 +90,32 @@
 #error "AGRIASIC_FW_TIA_CODE is a 2-bit field; anything wider spills into the amplitude bits"
 #endif
 
+/* External-ADC build: -DAGRIASIC_FW_EXT_ADC=1. For a board where the on-die
+   converter or sense amplifiers do not work and a TI ADS9327 (or ADS9326) on
+   the flash pins replaces them; see "External ADC fallback" in
+   docs/interface_contract.md. Not part of the shipped image: with the flag off
+   this file compiles to exactly the same words. */
+#ifndef AGRIASIC_FW_EXT_ADC
+#define AGRIASIC_FW_EXT_ADC 0
+#endif
+#if AGRIASIC_FW_EXT_ADC
+#define REG_EXT_ADC      REG(0x40)
+#define REG_EXT_FRAME    REG(0x44)
+#ifndef AGRIASIC_FW_EXT_GAIN
+#define AGRIASIC_FW_EXT_GAIN 0      /* digital gain 1 << n, n = 0..3 */
+#endif
+#ifndef AGRIASIC_FW_EXT_DIRECT
+#define AGRIASIC_FW_EXT_DIRECT 0    /* 1: no inverter between BOOT_FAIL and the ADC */
+#endif
+#if AGRIASIC_FW_EXT_GAIN < 0 || AGRIASIC_FW_EXT_GAIN > 3
+#error "AGRIASIC_FW_EXT_GAIN is a 2-bit field"
+#endif
+/* 20 MHz SCK (half period 4 clk), 40 clk from sample to read. */
+#define EXT_ADC_CFG      ((40 << 16) | (4 << 8) | (AGRIASIC_FW_EXT_GAIN << 4) | \
+                          (AGRIASIC_FW_EXT_DIRECT << 1) | 1)
+#define EXT_CONFIG_TRIES 65536      /* about 0.7 s; the ADC needs 130 ms from power-up */
+#endif
+
 #define CTRL_START      (1 << 0)
 #define CTRL_ABORT      (1 << 1)
 #define CTRL_CLEAR_ERR  (1 << 7)
@@ -177,7 +203,18 @@ _Static_assert(NUM_FREQ_POINTS <= OUT_MAX_POINTS,
 _Static_assert(OUT_END + STACK_RESERVE <= DMEM_BYTES,
                "result block plus stack reserve does not fit in DMEM: "
                "shrink the map or raise DMEM_WORDS here and in the RTL shell.");
-#define NUM_MEASUREMENTS 2   /* averaged per frequency point */
+/* Runs averaged per frequency point. One in the external-ADC build: there the
+ * drive may come from a signal generator, whose phase against this chip's
+ * phase counter is different in every run. The phase cancels in Z = dV / I
+ * either way, but summing runs whose phases happen to oppose shrinks both sums
+ * towards zero, and the ADC's rounding then dominates the ratio. */
+#ifndef NUM_MEASUREMENTS
+#if AGRIASIC_FW_EXT_ADC
+#define NUM_MEASUREMENTS 1
+#else
+#define NUM_MEASUREMENTS 2
+#endif
+#endif
 
 /*
  * Run one measurement and return both accumulated results (I and Q,
@@ -303,11 +340,59 @@ static int sweep_divider(int point)
                                        the divider path end to end */
 }
 
+#if AGRIASIC_FW_EXT_ADC
+static int ext_frame(int word)
+{
+    int r;
+
+    REG_EXT_FRAME = word;           /* {address[7:0], data[15:0]} */
+    while ((r = REG_EXT_FRAME) < 0) {
+        /* bit 31: still shifting */
+    }
+    return r;
+}
+
+/*
+ * Put the ADC in one-lane mode (it powers up in four) and read the setting
+ * back. Retried because the ADC may still be powering up; the read-back is
+ * also the only proof that a working ADC is there at all. Returns 0 if it
+ * never answers.
+ */
+static int ext_adc_setup(void)
+{
+    int tries;
+
+    REG_EXT_ADC = EXT_ADC_CFG;
+
+    for (tries = 0; tries < EXT_CONFIG_TRIES; tries++) {
+        int got;
+
+        ext_frame(0xFEB38F);        /* unlock the register map */
+        ext_frame(0xFEABCD);
+        ext_frame(0x020002);        /* register bank 1 */
+        ext_frame(0x090060);        /* NUM_DATA_LANES = 110b: A then B on D3 */
+        ext_frame(0x010901);        /* read back register 0x09 ... */
+        got = ext_frame(0x010000);  /* ... here, and return to data output */
+        ext_frame(0xFE1234);        /* lock */
+        if (((got >> 8) & 0xFFFF) == 0x0060) {
+            REG_EXT_ADC = EXT_ADC_CFG;      /* clears LINK_ERR */
+            return 1;
+        }
+    }
+    return 0;
+}
+#endif
+
 static void store_point(int point, int divider_n, const struct iq_pair *r)
 {
     OUT_DIV[point]    = divider_n;
     OUT_AFE[point]    = (int)(REG_AFE_CTRL & 0xFFFF) |
                         (int)((REG_STATUS & 0x0000000C) << 14);
+#if AGRIASIC_FW_EXT_ADC
+    /* bit 18: external ADC, bit 19: LINK_ERR, [21:20]: digital gain code */
+    OUT_AFE[point]   |= (1 << 18) | (AGRIASIC_FW_EXT_GAIN << 20) |
+                        ((REG_EXT_FRAME & (1 << 30)) >> 11);
+#endif
     OUT_DV_I[point]   = r->dv_i;
     OUT_DV_Q[point]   = r->dv_q;
     OUT_CUR_I[point]  = r->cur_i;
@@ -355,7 +440,12 @@ int main(void)
        short. Stopping rather than continuing is deliberate: an abort is a
        host command to stand down, so the right response is to report how far
        the sweep got and let the host decide. */
-    for (points_done = 0; points_done < NUM_FREQ_POINTS; points_done++) {
+    points_done = 0;
+#if AGRIASIC_FW_EXT_ADC
+    /* No ADC: report zero points rather than eight points of noise. */
+    if (ext_adc_setup())
+#endif
+    for (; points_done < NUM_FREQ_POINTS; points_done++) {
         int divider_n = sweep_divider(points_done);
 
         if (!run_sweep_point(divider_n, &r)) {

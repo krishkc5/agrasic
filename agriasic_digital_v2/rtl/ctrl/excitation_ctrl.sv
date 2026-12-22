@@ -90,6 +90,10 @@ module excitation_ctrl #(
   input  logic                     enable_i,
   input  logic [DIVIDER_WIDTH-1:0] divider_i,      // N: f_exc = f_clk / (16 * N)
   input  logic [1:0]               amplitude_i,    // 0 = full, 1 = 1/2, 2 = 1/4, 3 = 1/8
+  // Bench test of the E1 driver: drive a fixed code instead of the cosine.
+  // Overrides enable_i on the code only; the phase counter is untouched.
+  input  logic                     hold_i,
+  input  logic [DAC_WIDTH-1:0]     hold_code_i,
   output logic [DAC_WIDTH-1:0]     sine_code_o,    // offset binary, mid = VCM
   output logic [3:0]               phase_index_o,  // free-running 0..15
   output logic                     period_tick_o,  // pulses once per full period
@@ -177,6 +181,7 @@ module excitation_ctrl #(
   // after enabling before it samples.
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n)         sine_code_o <= DAC_WIDTH'(MID);
+    else if (hold_i)    sine_code_o <= hold_code_i;
     else if (!enable_i) sine_code_o <= DAC_WIDTH'(MID);
     else                sine_code_o <= DAC_WIDTH'(code_signed);
   end
@@ -226,7 +231,7 @@ module excitation_ctrl #(
   // The registered code must equal the code decoded from the current phase
   // on every cycle where enable_i and amplitude_i held their values from the
   // cycle before (the only cycles it is allowed to lag; see above).
-  logic                  chk_valid_q, chk_enable_q;
+  logic                  chk_valid_q, chk_enable_q, chk_hold_q;
   logic [1:0]            chk_amplitude_q;
   logic [DAC_WIDTH-1:0]  chk_code_now;
   wire signed [DAC_WIDTH:0] chk_code_signed =
@@ -239,8 +244,9 @@ module excitation_ctrl #(
     end else begin
       chk_valid_q     <= 1'b1;
       chk_enable_q    <= enable_i;
+      chk_hold_q      <= hold_i;
       chk_amplitude_q <= amplitude_i;
-      if (chk_valid_q && enable_i == chk_enable_q && amplitude_i == chk_amplitude_q)
+      if (chk_valid_q && !hold_i && !chk_hold_q && enable_i == chk_enable_q && amplitude_i == chk_amplitude_q)
         assert (sine_code_o == chk_code_now)
           else $error("excitation_ctrl: sine_code_o 0x%02h, expected 0x%02h for phase %0d",
                       sine_code_o, chk_code_now, phase_q);

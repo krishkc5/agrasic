@@ -53,6 +53,8 @@ module tb_excitation_drive;
     .enable_i      (enable_i),
     .divider_i     (divider_i),
     .amplitude_i   (amplitude_i),
+    .hold_i        (1'b0),
+    .hold_code_i   ('0),
     .sine_code_o   (sine_code_o),
     .phase_index_o (phase_index_o),
     .period_tick_o (period_tick_o),

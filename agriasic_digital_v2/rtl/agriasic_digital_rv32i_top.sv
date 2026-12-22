@@ -92,6 +92,18 @@ module agriasic_digital_rv32i_top #(
   logic signed [15:0] shell_result_cur_i;
   logic signed [15:0] shell_result_cur_q;
 
+  // E1 driver test and fallback converter
+  logic        exc_hold, exc_free_run;
+  logic [7:0]  exc_hold_code;
+  logic        ext_en, ext_clear_err, ext_frame_start, ext_busy, ext_link_err;
+  logic [1:0]  ext_gain, ext_channel;
+  logic [7:0]  ext_half, ext_wait;
+  logic [23:0] ext_frame_tx, ext_frame_rx;
+  logic [31:0] ext_raw;
+  logic        ext_req, ext_take, ext_done, ext_overrange;
+  logic [ADC_WIDTH-1:0] ext_code;
+  logic        ext_sel, ext_sck, ext_mosi;
+
   agriasic_rv32i_control_shell #(
     .ADC_WIDTH         (ADC_WIDTH),
     .BOOT_DELAY_CYCLES (BOOT_DELAY_CYCLES),
@@ -123,6 +135,23 @@ module agriasic_digital_rv32i_top #(
     .cfg_mux_settle_o        (dbg_cfg_mux_settle_o),
     .cfg_amplitude_o         (dbg_cfg_amplitude_o),
     .afe_tia_rf_o            (afe_tia_rf_o),
+    .exc_hold_o              (exc_hold),
+    .exc_hold_code_o         (exc_hold_code),
+    .exc_free_run_o          (exc_free_run),
+    .ext_en_o                (ext_en),
+    .ext_gain_o              (ext_gain),
+    .ext_half_o              (ext_half),
+    .ext_wait_o              (ext_wait),
+    .ext_clear_err_o         (ext_clear_err),
+    .ext_frame_start_o       (ext_frame_start),
+    .ext_frame_tx_o          (ext_frame_tx),
+    .ext_busy_i              (ext_busy),
+    .ext_link_err_i          (ext_link_err),
+    .ext_frame_rx_i          (ext_frame_rx),
+    .ext_raw_i               (ext_raw),
+    .ext_sel_i               (ext_sel),
+    .ext_sck_i               (ext_sck),
+    .ext_mosi_i              (ext_mosi),
     .result_dv_i_o           (shell_result_dv_i),
     .result_dv_q_o           (shell_result_dv_q),
     .result_cur_i_o          (shell_result_cur_i),
@@ -145,6 +174,38 @@ module agriasic_digital_rv32i_top #(
     .gpio_spi_miso_oe_o           (gpio_spi_miso_oe_o)
   );
 
+  // Fallback converter: an external two-channel ADC on the flash / BOOT_FAIL
+  // pins, for the case where the on-die converter or sense amplifiers fail.
+  // Off out of reset, and then nothing outside this block sees it.
+  ext_adc_if #(
+    .ADC_WIDTH(ADC_WIDTH)
+  ) u_ext_adc (
+    .clk           (clk),
+    .rst_n         (shell_sys_rst_n),
+    .enable_i      (ext_en),
+    .sample_req_i  (ext_req),
+    .take_sample_i (ext_take),
+    .channel_i     (ext_channel),
+    .abort_i       (shell_abort_pulse),
+    .sample_done_o (ext_done),
+    .code_o        (ext_code),
+    .overrange_o   (ext_overrange),
+    .half_i        (ext_half),
+    .wait_i        (ext_wait),
+    .gain_i        (ext_gain),
+    .clear_err_i   (ext_clear_err),
+    .frame_start_i (ext_frame_start),
+    .frame_tx_i    (ext_frame_tx),
+    .frame_rx_o    (ext_frame_rx),
+    .busy_o        (ext_busy),
+    .link_err_o    (ext_link_err),
+    .raw_o         (ext_raw),
+    .sel_o         (ext_sel),
+    .sck_o         (ext_sck),
+    .mosi_o        (ext_mosi),
+    .miso_i        (gpio_flash_miso_i)
+  );
+
   agriasic_digital_top #(
     .ADC_WIDTH(ADC_WIDTH)
   ) u_measurement_top (
@@ -164,6 +225,16 @@ module agriasic_digital_rv32i_top #(
     .cfg_conv_cycles_i   (dbg_cfg_conv_cycles_o),
     .cfg_mux_settle_i    (dbg_cfg_mux_settle_o),
     .cfg_amplitude_i     (dbg_cfg_amplitude_o),
+    .exc_hold_i          (exc_hold),
+    .exc_hold_code_i     (ADC_WIDTH'(exc_hold_code)),
+    .exc_free_run_i      (exc_free_run),
+    .ext_en_i            (ext_en),
+    .ext_req_o           (ext_req),
+    .ext_take_o          (ext_take),
+    .ext_channel_o       (ext_channel),
+    .ext_done_i          (ext_done),
+    .ext_code_i          (ext_code),
+    .ext_overrange_i     (ext_overrange),
     .afe_conv_start_o       (afe_conv_start_o),
     .afe_sine_code_o        (afe_sine_code_o),
     .afe_mux_sel_o          (afe_mux_sel_o),

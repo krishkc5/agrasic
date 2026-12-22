@@ -79,6 +79,29 @@
 //   0x8000_002C  SPI_DATA    RW  W: byte to send (starts transfer); R: last byte received
 //   0x8000_0030  SPI_STATUS  R   bit0 = busy, bit1 = firmware owns the SPI pins
 //
+// Fallback converter and E1 driver test (ext_adc_if, excitation_ctrl):
+//   0x8000_0040  EXT_ADC    RW  [0]     enable: sample requests go to the external
+//                                       ADC and the flash/BOOT_FAIL pins become
+//                                       its serial port
+//                               [1]     direct: BOOT_FAIL drives the ADC's
+//                                       active-low select itself. 0 = through an
+//                                       inverter on the board
+//                               [5:4]   digital gain 1, 2, 4, 8
+//                               [15:8]  SCK half period, clk
+//                               [23:16] select high between sample and read, clk
+//                               [31]    R: the pins are handed over (enable set
+//                                       and no boot using or needing them)
+//                          Writes while a measurement is busy are ignored: the
+//                          converter must not change under a run. Every accepted
+//                          write clears LINK_ERR.
+//   0x8000_0044  EXT_FRAME  W   [23:0]  send one 24-bit ADC register frame
+//                                       (ignored while busy)
+//                           R   [23:0]  bits received during the last frame
+//                               [30]    LINK_ERR (sticky), [31] serial port busy
+//   0x8000_0048  EXT_RAW    R   last point, {ADC B, ADC A}, two's complement
+//   0x8000_004C  EXC_TEST   RW  [7:0] fixed DAC code, [8] hold E1 at that code,
+//                               [9] keep the sine running with no measurement
+//
 // Sleep / wake:
 //   meas_wake_irq_o is the core's wake source: sticky DONE *or* sticky
 //   ABORTED. Both have to wake the core -- an abort produces no done, so
@@ -161,30 +184,53 @@ module agriasic_rv32i_mmio #(
   input  logic [31:0] boot_status_i,
   input  logic [31:0] spi_ctrl_i,
   input  logic [7:0]  spi_rx_i,
-  input  logic [31:0] spi_status_i
+  input  logic [31:0] spi_status_i,
+
+  // Fallback converter and E1 driver test
+  output logic        ext_en_o,
+  output logic        ext_direct_o,
+  output logic [1:0]  ext_gain_o,
+  output logic [7:0]  ext_half_o,
+  output logic [7:0]  ext_wait_o,
+  output logic        ext_clear_err_o,    // pulse
+  output logic        ext_frame_start_o,  // pulse
+  output logic [23:0] ext_frame_tx_o,
+  input  logic        ext_active_i,
+  input  logic        ext_busy_i,
+  input  logic        ext_link_err_i,
+  input  logic [23:0] ext_frame_rx_i,
+  input  logic [31:0] ext_raw_i,
+  output logic        exc_hold_o,
+  output logic [7:0]  exc_hold_code_o,
+  output logic        exc_free_run_o
 );
 
   localparam int unsigned RAM_BYTES  = RAM_WORDS * 4;
 
-  localparam logic [3:0] REG_CTRL        = 4'd0;
-  localparam logic [3:0] REG_PAIR_LOG2   = 4'd1;
-  localparam logic [3:0] REG_SETTLE      = 4'd2;
-  localparam logic [3:0] REG_DIVIDER     = 4'd3;
-  localparam logic [3:0] REG_CONV        = 4'd4;
-  localparam logic [3:0] REG_STATUS      = 4'd5;
-  localparam logic [3:0] REG_RESULT_I    = 4'd6;
-  localparam logic [3:0] REG_RESULT_Q    = 4'd7;
-  localparam logic [3:0] REG_BOOT_STATUS = 4'd8;
-  localparam logic [3:0] REG_BOOT_CTRL   = 4'd9;
-  localparam logic [3:0] REG_SPI_CTRL    = 4'd10;
-  localparam logic [3:0] REG_SPI_DATA    = 4'd11;
-  localparam logic [3:0] REG_SPI_STATUS  = 4'd12;
-  localparam logic [3:0] REG_RESULT_CUR_I = 4'd13;
-  localparam logic [3:0] REG_RESULT_CUR_Q = 4'd14;
-  localparam logic [3:0] REG_AFE_CTRL     = 4'd15;
+  localparam logic [4:0] REG_CTRL        = 5'd0;
+  localparam logic [4:0] REG_PAIR_LOG2   = 5'd1;
+  localparam logic [4:0] REG_SETTLE      = 5'd2;
+  localparam logic [4:0] REG_DIVIDER     = 5'd3;
+  localparam logic [4:0] REG_CONV        = 5'd4;
+  localparam logic [4:0] REG_STATUS      = 5'd5;
+  localparam logic [4:0] REG_RESULT_I    = 5'd6;
+  localparam logic [4:0] REG_RESULT_Q    = 5'd7;
+  localparam logic [4:0] REG_BOOT_STATUS = 5'd8;
+  localparam logic [4:0] REG_BOOT_CTRL   = 5'd9;
+  localparam logic [4:0] REG_SPI_CTRL    = 5'd10;
+  localparam logic [4:0] REG_SPI_DATA    = 5'd11;
+  localparam logic [4:0] REG_SPI_STATUS  = 5'd12;
+  localparam logic [4:0] REG_RESULT_CUR_I = 5'd13;
+  localparam logic [4:0] REG_RESULT_CUR_Q = 5'd14;
+  localparam logic [4:0] REG_AFE_CTRL     = 5'd15;
+
+  localparam logic [4:0] REG_EXT_ADC      = 5'd16;
+  localparam logic [4:0] REG_EXT_FRAME    = 5'd17;
+  localparam logic [4:0] REG_EXT_RAW      = 5'd18;
+  localparam logic [4:0] REG_EXC_TEST     = 5'd19;
 
   localparam logic [31:0] PERIPH_BASE  = 32'h8000_0000;
-  localparam logic [31:0] PERIPH_MASK  = 32'hFFFF_FFC0;   // 64-byte window
+  localparam logic [31:0] PERIPH_BYTES = 32'h0000_0050;   // 20 registers
 
   // --------------------------------------------------------------------------
   // Address decode (full)
@@ -193,9 +239,9 @@ module agriasic_rv32i_mmio #(
   // agriasic_dmem indexes by the low address bits, so it sees the offset
   // within the RAM window regardless of where the window is based.
   wire [31:0] ram_addr   = data_addr_i - RAM_BASE;
-  wire        periph_sel = ((data_addr_i & PERIPH_MASK) == PERIPH_BASE);
+  wire        periph_sel = (data_addr_i >= PERIPH_BASE) && (data_addr_i < PERIPH_BASE + PERIPH_BYTES);
   wire        unmapped   = !ram_sel && !periph_sel;
-  wire [3:0]  periph_reg = data_addr_i[5:2];
+  wire [4:0]  periph_reg = data_addr_i[6:2];
 
   wire        periph_wr  = data_req_i && periph_sel &&  data_we_i && data_be_i[0];
   wire        periph_rd  = data_req_i && periph_sel && !data_we_i;
@@ -237,6 +283,8 @@ module agriasic_rv32i_mmio #(
   logic [1:0]  cfg_tia_rf_q;
   logic        fw_done_q;
   logic        trap_seen_q;
+  logic        meas_busy_q;
+  logic        meas_done_q;
 
   assign cfg_pair_log2_o     = cfg_pair_log2_q;
   assign cfg_settle_cycles_o = cfg_settle_q;
@@ -365,6 +413,48 @@ module agriasic_rv32i_mmio #(
     end
   end
 
+  // --------------------------------------------------------------------------
+  // Fallback converter and E1 driver test registers. The timing defaults suit
+  // an ADS9327 at 160 MHz: 20 MHz SCK, 256 ns between sample and read (130 ns
+  // conversion, 200 ns minimum cycle).
+  // --------------------------------------------------------------------------
+  logic [23:0] ext_cfg_q;
+  logic [9:0]  exc_test_q;
+
+  assign ext_en_o        = ext_cfg_q[0];
+  assign ext_direct_o    = ext_cfg_q[1];
+  assign ext_gain_o      = ext_cfg_q[5:4];
+  assign ext_half_o      = ext_cfg_q[15:8];
+  assign ext_wait_o      = ext_cfg_q[23:16];
+  assign exc_hold_code_o = exc_test_q[7:0];
+  assign exc_hold_o      = exc_test_q[8];
+  assign exc_free_run_o  = exc_test_q[9];
+
+  // Whole-word writes only, which is all firmware, JTAG and the host port do.
+  wire ext_wr = periph_wr && (&data_be_i) && !meas_busy_q;
+  // Covers the cycle between the write and the serial engine starting, so a
+  // poll straight after the write cannot miss the frame.
+  wire ext_frame_busy = ext_busy_i || ext_frame_start_o;
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      ext_cfg_q         <= 24'h28_04_00;
+      exc_test_q        <= 10'd0;
+      ext_clear_err_o   <= 1'b0;
+      ext_frame_start_o <= 1'b0;
+      ext_frame_tx_o    <= 24'd0;
+    end else begin
+      ext_clear_err_o   <= ext_wr && (periph_reg == REG_EXT_ADC);
+      ext_frame_start_o <= ext_wr && (periph_reg == REG_EXT_FRAME) && !ext_frame_busy;
+      if (ext_wr) begin
+        if (periph_reg == REG_EXT_ADC)
+          ext_cfg_q <= {data_wdata_i[23:8], 2'd0, data_wdata_i[5:4], 2'd0, data_wdata_i[1:0]};
+        if ((periph_reg == REG_EXT_FRAME) && !ext_frame_busy) ext_frame_tx_o <= data_wdata_i[23:0];
+        if (periph_reg == REG_EXC_TEST) exc_test_q <= data_wdata_i[9:0];
+      end
+    end
+  end
+
   // Boot / SPI-master write strobes: one-cycle pulses, data forwarded as-is.
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -401,9 +491,6 @@ module agriasic_rv32i_mmio #(
   // A start write that was NOT honoured, for either reason: the engine was
   // busy, or the same write also asserted abort, which wins.
   wire start_rejected_w = ctrl_start_write && (meas_busy_q || ctrl_abort_write);
-
-  logic meas_busy_q;
-  logic meas_done_q;
 
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -503,6 +590,10 @@ module agriasic_rv32i_mmio #(
       REG_SPI_CTRL:    periph_rdata = spi_ctrl_i;
       REG_SPI_DATA:    periph_rdata = {24'd0, spi_rx_i};
       REG_SPI_STATUS:  periph_rdata = spi_status_i;
+      REG_EXT_ADC:     periph_rdata = {ext_active_i, 7'd0, ext_cfg_q};
+      REG_EXT_FRAME:   periph_rdata = {ext_frame_busy, ext_link_err_i, 6'd0, ext_frame_rx_i};
+      REG_EXT_RAW:     periph_rdata = ext_raw_i;
+      REG_EXC_TEST:    periph_rdata = {22'd0, exc_test_q};
       default:       periph_rdata = 32'd0;
     endcase
   end

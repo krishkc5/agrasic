@@ -104,6 +104,17 @@ module agriasic_digital_programming_top #(
     // Rev 5: not exposed on this legacy programming surface -- fixed defaults.
     .cfg_mux_settle_i   (8'd2),
     .cfg_amplitude_i    (2'd0),
+    // No external converter or E1 test access on this variant.
+    .exc_hold_i         (1'b0),
+    .exc_hold_code_i    ('0),
+    .exc_free_run_i     (1'b0),
+    .ext_en_i           (1'b0),
+    .ext_req_o          (),
+    .ext_take_o         (),
+    .ext_channel_o      (),
+    .ext_done_i         (1'b0),
+    .ext_code_i         ('0),
+    .ext_overrange_i    (1'b0),
     .afe_conv_start_o       (afe_conv_start_o),
     .afe_sine_code_o        (afe_sine_code_o),
     .afe_mux_sel_o          (afe_mux_sel_o),

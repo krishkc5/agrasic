@@ -479,7 +479,7 @@ file.
 | `gpio_flash_cs_n_o` | out | Active-low chip select. Straight from a flop, so it cannot glitch while the boot FSM changes state. |
 | `gpio_flash_mosi_o` | out | Master out. |
 | `gpio_flash_miso_i` | in | Master in. |
-| `gpio_boot_fail_o` | out | High when the boot FSM ended in FAIL (also `BOOT_STATUS[10]`). Straight from a flop, like CS_N. |
+| `gpio_boot_fail_o` | out | High when the boot FSM ended in FAIL (also `BOOT_STATUS[10]`). With `EXT_ADC` enabled after a good boot it is the external ADC's select instead, see "External ADC fallback". |
 
 Flash image at address 0, little-endian words: `0x41475241` ("AGRA"),
 payload length (bytes, multiple of 4, <= 4096), version, CRC-32 (zlib) of the
@@ -488,7 +488,7 @@ payload; then the payload. Produced by `fw/build.sh` as
 works. The loader waits `BOOT_DELAY_CYCLES` (default 800k = 5 ms) after reset
 for the flash's power-up time.
 
-Registers (data-port / SBA window `0x8000_0020..0x8000_003F`):
+Registers (data-port / SBA window; the peripheral window is `0x8000_0000..0x8000_004F`):
 
 | Address | Name | Access | Bits |
 |---|---|---|---|
@@ -497,6 +497,49 @@ Registers (data-port / SBA window `0x8000_0020..0x8000_003F`):
 | `0x8000_0028` | `SPI_CTRL` | RW | [0] cs_n, [15:8] clock divider (SCK = clk / 2(div+1)) |
 | `0x8000_002C` | `SPI_DATA` | RW | W: byte to send (starts a transfer); R: last byte received |
 | `0x8000_0030` | `SPI_STATUS` | R | [0] busy, [1] firmware owns the SPI pins (boot FSM idle) |
+
+---
+
+## External ADC fallback and E1 driver tests (`agriasic_digital_rv32i_top` only)
+
+For a die whose ADC or sense amplifiers do not work. An external two-channel
+simultaneous-sampling ADC (TI ADS9327 or ADS9326) takes over the conversions;
+the FSM, accumulators, firmware flow and result map stay the same. No pads are
+added: the ADC shares four that are idle after boot. Off out of reset.
+
+| Chip pin | ADC pin | Notes |
+|---|---|---|
+| `gpio_flash_sck_o` | SCLK | 20 MHz by default |
+| `gpio_flash_mosi_o` | SDI | |
+| `gpio_flash_miso_i` | D3 | shared with the flash, only one is ever selected |
+| `gpio_boot_fail_o` | CS and CONVST, tied together | **through an inverter on the board** |
+
+`BOOT_FAIL` idles low and the ADC's select is active low, so without the
+inverter the ADC is selected during boot and fights the flash for MISO. A board
+that boots from the on-die ROM can leave the inverter out and set `EXT_ADC[1]`.
+
+ADC channel A is dV, channel B is the return current. The external amplifiers
+must bias both inputs near the ADC's VCMOUT. The pins go over only after a boot
+that did not fail, and a re-boot takes them back.
+
+| Address | Name | Access | Bits |
+|---|---|---|---|
+| `0x8000_0040` | `EXT_ADC` | RW | [0] enable, [1] direct (no inverter), [5:4] digital gain 1/2/4/8, [15:8] SCK half period in clk (reset 4), [23:16] clk between sample and read (reset 40), [31] R: pins handed over. Any accepted write clears LINK_ERR |
+| `0x8000_0044` | `EXT_FRAME` | RW | W: send a 24-bit ADC register frame. R: [23:0] bits received, [30] LINK_ERR (sticky: padding bits not zero), [31] busy |
+| `0x8000_0048` | `EXT_RAW` | R | last sample pair at full resolution, {ADC B, ADC A}, two's complement |
+| `0x8000_004C` | `EXC_TEST` | RW | [7:0] DAC code, [8] hold E1 at that code (multimeter check), [9] keep the sine running with no measurement (scope check) |
+
+Writes to these are ignored while a measurement is busy. The accumulators take
+8 bits, so the ADC's 16-bit result is truncated after the digital gain; set the
+gain so the larger signal nearly fills the range without raising overrange.
+
+Firmware: build with `-DAGRIASIC_FW_EXT_ADC=1` (`-DAGRIASIC_FW_EXT_GAIN=0..3`,
+`-DAGRIASIC_FW_EXT_DIRECT=1`) and boot it from flash, or load it over JTAG: the
+golden ROM image does not enable the ADC. It puts the ADC in one-lane mode,
+reads the setting back, and reports `OUT_NUM_POINTS = 0` if the ADC never
+answers. `OUT_AFE` gains [18] external ADC, [19] LINK_ERR, [21:20] gain code.
+It takes one run per point, because the drive may then be a signal generator
+with a new phase each run; its frequency must match, so share a clock reference.
 
 ---
 

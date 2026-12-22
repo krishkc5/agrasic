@@ -173,6 +173,9 @@ stage "23. CHIP TOP, TIA a1, LOW CONTACT RESISTANCE (1 kohm contacts, load x3: t
 stage_lint "24. CHIP TOP LINT (digital + behavioural AFE; stage 1 lints the synthesis target, which has no analog)" \
   lint_asic_top.sh "=== asic top lint done ==="
 
+stage "25. EXTERNAL ADC FALLBACK + E1 DRIVER TESTS (ADS9327 model on the flash pins, firmware rebuilt with AGRIASIC_FW_EXT_ADC=1, generator phase random per run)" \
+  ext_adc.sh "^\[TB\]|EXT_ADC_" 60 "^EXT_ADC_PASS"
+
 _hdr "SUMMARY"
 TOTAL=$((PASSED + ${#FAILED[@]}))
 if [ ${#FAILED[@]} -eq 0 ]; then

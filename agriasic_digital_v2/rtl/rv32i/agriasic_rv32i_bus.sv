@@ -15,7 +15,7 @@
 //
 //     0x0000_0000 - 0x0000_0FFF  IMEM   fetch; programming reads/writes
 //     0x0001_0000 - 0x0001_017F  DMEM   } one slave: agriasic_rv32i_mmio,
-//     0x8000_0000 - 0x8000_003F  MMIO   } which decodes RAM vs peripherals
+//     0x8000_0000 - 0x8000_004F  MMIO   } which decodes RAM vs peripherals
 //     0x1A11_0000 - 0x1A11_0FFF  DM     debug module (dm_top slave port)
 //     everything else            bus error (Ibex: access-fault trap;
 //                                          SBA: sberror)

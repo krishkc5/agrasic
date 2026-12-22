@@ -140,6 +140,26 @@ module agriasic_rv32i_control_shell #(
   // drive set by electrode geometry, so that channel has little dynamic
   // range. The current channel carries it, so only the TIA is programmable.
   output logic [2:0]           afe_tia_rf_o,       // 3 switch wires (see mmio gain_decode)
+  // E1 driver test and the fallback external converter (ext_adc_if, in the
+  // chip top). The converter's serial pins come back here because this is
+  // where the flash pins they share are driven.
+  output logic                 exc_hold_o,
+  output logic [7:0]           exc_hold_code_o,
+  output logic                 exc_free_run_o,
+  output logic                 ext_en_o,
+  output logic [1:0]           ext_gain_o,
+  output logic [7:0]           ext_half_o,
+  output logic [7:0]           ext_wait_o,
+  output logic                 ext_clear_err_o,
+  output logic                 ext_frame_start_o,
+  output logic [23:0]          ext_frame_tx_o,
+  input  logic                 ext_busy_i,
+  input  logic                 ext_link_err_i,
+  input  logic [23:0]          ext_frame_rx_i,
+  input  logic [31:0]          ext_raw_i,
+  input  logic                 ext_sel_i,
+  input  logic                 ext_sck_i,
+  input  logic                 ext_mosi_i,
   output logic signed [15:0]   result_dv_i_o,
   output logic signed [15:0]   result_dv_q_o,
   output logic signed [15:0]   result_cur_i_o,
@@ -329,6 +349,9 @@ module agriasic_rv32i_control_shell #(
   logic [15:0] spi_ctrl_wdata;
   logic [7:0]  spi_data_wdata, spi_rx;
   logic [31:0] boot_status, spi_ctrl_rd, spi_status;
+  // Pins shared with the external converter (see the mux below u_mmio)
+  logic        ext_direct, ext_active, boot_fail;
+  logic        boot_sck, boot_cs_n, boot_mosi;
 
   // DMI between the JTAG DTM and the DM
   logic          dmi_rst_n, dmi_req_valid, dmi_req_ready, dmi_resp_valid, dmi_resp_ready;
@@ -455,7 +478,7 @@ module agriasic_rv32i_control_shell #(
     .DMEM_BASE    (DMEM_BASE),
     .DMEM_BYTES   (DMEM_BYTES),
     .PERIPH_BASE  (PERIPH_BASE),
-    .PERIPH_BYTES (32'h40),
+    .PERIPH_BYTES (32'h50),
     .DM_BASE      (DM_BASE_ADDR),
     .DM_BYTES     (DM_ADDR_MASK + 1)
   ) u_bus (
@@ -595,8 +618,49 @@ module agriasic_rv32i_control_shell #(
     .boot_status_i       (boot_status),
     .spi_ctrl_i          (spi_ctrl_rd),
     .spi_rx_i            (spi_rx),
-    .spi_status_i        (spi_status)
+    .spi_status_i        (spi_status),
+    .ext_en_o            (ext_en_o),
+    .ext_direct_o        (ext_direct),
+    .ext_gain_o          (ext_gain_o),
+    .ext_half_o          (ext_half_o),
+    .ext_wait_o          (ext_wait_o),
+    .ext_clear_err_o     (ext_clear_err_o),
+    .ext_frame_start_o   (ext_frame_start_o),
+    .ext_frame_tx_o      (ext_frame_tx_o),
+    .ext_active_i        (ext_active),
+    .ext_busy_i          (ext_busy_i),
+    .ext_link_err_i      (ext_link_err_i),
+    .ext_frame_rx_i      (ext_frame_rx_i),
+    .ext_raw_i           (ext_raw_i),
+    .exc_hold_o          (exc_hold_o),
+    .exc_hold_code_o     (exc_hold_code_o),
+    .exc_free_run_o      (exc_free_run_o)
   );
+
+  // --------------------------------------------------------------------------
+  // Pins shared with the external converter
+  //
+  //   flash SCK / MOSI -> ADC SCLK / SDI     flash MISO <- ADC data
+  //   boot_fail        -> ADC select + convert
+  //
+  // The boot loader has first claim: the pins go over only when it is finished
+  // (spi_status[1]) and did not fail, so BOOT_FAIL still reports a failure. A
+  // re-boot from flash takes them back by itself. While they are over, flash
+  // CS_N is held high, which keeps the flash off the shared data line.
+  //
+  // BOOT_FAIL idles low, and on an active-low select that means selected: the
+  // ADC would drive the data line during a flash boot. Hence the inverter on
+  // the board, and ext_direct for a board that boots from the ROM without one.
+  //
+  // Every mux input is a flop, and the select only moves while the pins are
+  // idle (enable is ignored mid-run, a re-boot starts from an idle loader), so
+  // SCK and the ADC select cannot glitch during a transfer.
+  // --------------------------------------------------------------------------
+  assign ext_active        = ext_en_o && spi_status[1] && !boot_fail;
+  assign gpio_flash_sck_o  = ext_active ? ext_sck_i  : boot_sck;
+  assign gpio_flash_mosi_o = ext_active ? ext_mosi_i : boot_mosi;
+  assign gpio_flash_cs_n_o = ext_active || boot_cs_n;
+  assign gpio_boot_fail_o  = ext_active ? (ext_sel_i ^ ext_direct) : boot_fail;
 
   // --------------------------------------------------------------------------
   // SPI-flash boot loader (Phase 3). Resets with the chip, never with
@@ -653,9 +717,9 @@ module agriasic_rv32i_control_shell #(
     .boot_sel_i       (gpio_boot_sel_i),
     .rom_addr_o       (rom_addr),
     .rom_data_i       (rom_data),
-    .spi_sck_o        (gpio_flash_sck_o),
-    .spi_cs_n_o       (gpio_flash_cs_n_o),
-    .spi_mosi_o       (gpio_flash_mosi_o),
+    .spi_sck_o        (boot_sck),
+    .spi_cs_n_o       (boot_cs_n),
+    .spi_mosi_o       (boot_mosi),
     .spi_miso_i       (gpio_flash_miso_i),
     .bus_req_o        (boot_req),
     .bus_we_o         (boot_we),
@@ -667,7 +731,7 @@ module agriasic_rv32i_control_shell #(
     .bus_rdata_i      (boot_rdata),
     .bus_err_i        (boot_err),
     .fw_valid_o       (fw_valid),
-    .boot_fail_o      (gpio_boot_fail_o),
+    .boot_fail_o      (boot_fail),
     .ctrl_release_i   (boot_release),
     .ctrl_retry_i     (boot_retry),
     .ctrl_boot_rom_i  (boot_rom_req),

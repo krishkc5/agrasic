@@ -45,6 +45,20 @@ module agriasic_digital_top #(
   input  logic [7:0]             cfg_conv_cycles_i,
   input  logic [7:0]             cfg_mux_settle_i,   // Rev 5: analog mux + S/H settling
   input  logic [1:0]             cfg_amplitude_i,    // Rev 5: sine excursion 0=full,1=1/2,2=1/4,3=1/8
+  // E1 driver bench tests: a fixed DAC code, and the sine left running with
+  // no measurement in flight. Tie both off where they are not wanted.
+  input  logic                   exc_hold_i,
+  input  logic [ADC_WIDTH-1:0]   exc_hold_code_i,
+  input  logic                   exc_free_run_i,
+  // Fallback converter (ext_adc_if). With ext_en_i high the sample requests
+  // go out on ext_* and the on-die SAR sees none. Static during a run.
+  input  logic                   ext_en_i,
+  output logic                   ext_req_o,
+  output logic                   ext_take_o,
+  output logic [1:0]             ext_channel_o,
+  input  logic                   ext_done_i,
+  input  logic [ADC_WIDTH-1:0]   ext_code_i,
+  input  logic                   ext_overrange_i,
   output logic                   afe_conv_start_o,
   output logic [ADC_WIDTH-1:0]   afe_sine_code_o,        // Rev 5: sine DAC code for the E1 drive buffer
   output logic                   afe_adc_enable_o,
@@ -75,6 +89,16 @@ module agriasic_digital_top #(
   logic [1:0]           channel;
   logic                 sample_done;
   logic                 exc_enable;
+  logic                 sar_done;
+  logic [ADC_WIDTH-1:0] sar_only_code;
+  logic                 sar_only_overrange;
+
+  assign ext_req_o     = ext_en_i && sample_req;
+  assign ext_take_o    = take_sample;
+  assign ext_channel_o = channel;
+  assign sample_done   = ext_en_i ? ext_done_i      : sar_done;
+  assign sar_code      = ext_en_i ? ext_code_i      : sar_only_code;
+  assign sar_overrange = ext_en_i ? ext_overrange_i : sar_only_overrange;
 
   // Excitation controller: free-running divider + phase counter (Rev 4.3
   // Phase 4). No more commanded flips -- measurement_fsm watches
@@ -82,9 +106,11 @@ module agriasic_digital_top #(
   excitation_ctrl u_excitation_ctrl (
     .clk            (clk),
     .rst_n          (rst_n),
-    .enable_i       (exc_enable),
+    .enable_i       (exc_enable || exc_free_run_i),
     .divider_i      (cfg_exc_divider_i),
     .amplitude_i    (cfg_amplitude_i),
+    .hold_i         (exc_hold_i),
+    .hold_code_i    (exc_hold_code_i),
     .sine_code_o    (afe_sine_code_o),
     .phase_index_o  (exc_phase_index),
     .period_tick_o  (exc_period_tick),
@@ -97,17 +123,17 @@ module agriasic_digital_top #(
   ) u_sar_controller (
     .clk            (clk),
     .rst_n          (rst_n),
-    .sample_req_i        (sample_req),
+    .sample_req_i        (sample_req && !ext_en_i),
     .take_sample_i       (take_sample),
     .abort_i             (abort_i),
     .channel_i           (channel),
     .conv_cycles_i       (cfg_conv_cycles_i),
     .mux_settle_cycles_i (cfg_mux_settle_i),
     .conv_start_o        (afe_conv_start_o),
-    .sample_done_o       (sample_done),
+    .sample_done_o       (sar_done),
     .busy_o              (),  // not consumed: measurement_fsm tracks its own busy state via sample_done_i
-    .code_o              (sar_code),
-    .overrange_o         (sar_overrange),
+    .code_o              (sar_only_code),
+    .overrange_o         (sar_only_overrange),
     .mux_sel_o           (afe_mux_sel_o),
     .adc_enable_o        (afe_adc_enable_o),
     .adc_sample_o        (afe_sample_o),

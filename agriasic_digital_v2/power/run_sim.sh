@@ -14,7 +14,7 @@ cd "$BUILD/work"
 SOURCES=(
  agriasic_digital_rv32i_top.sv agriasic_rv32i_control_shell.sv
  agriasic_digital_top.sv rst_sync.sv measurement_fsm.sv excitation_ctrl.sv
- sar_controller.sv agriasic_imem.sv agriasic_dmem.sv
+ sar_controller.sv ext_adc_if.sv agriasic_imem.sv agriasic_dmem.sv
  agriasic_rv32i_mmio.sv agriasic_rv32i_bus.sv agriasic_spi_boot.sv agriasic_boot_rom.sv
  agriasic_spi_host.sv spi_slave.sv
 )

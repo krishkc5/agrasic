@@ -17,8 +17,8 @@ stage_ibex() {
   cp -r "$BASE/rtl/ibex" ibex
   cp -r "$BASE/rtl/riscv-dbg" riscv-dbg
   # Compile lists in the order proven by each VENDOR.md's lint harness.
-  IBEX_FILES="$(sed 's#^#ibex/#' ibex/ibex.f | tr '\n' ' ')"
-  DBG_FILES="$(sed 's#^#riscv-dbg/#' riscv-dbg/riscv_dbg.f | tr '\n' ' ')"
+  IBEX_FILES="$(sed 's#^#ibex/#' ibex/ibex.f | tr '\r\n' '  ')"
+  DBG_FILES="$(sed 's#^#riscv-dbg/#' riscv-dbg/riscv_dbg.f | tr '\r\n' '  ')"
   IBEX_ARGS="+incdir+ibex/prim +incdir+ibex/dv_utils +incdir+riscv-dbg/common_cells/include ibex/lint/verilator_waiver.vlt riscv-dbg/lint/agriasic_waiver.vlt $DBG_FILES $IBEX_FILES"
   export IBEX_ARGS
 }

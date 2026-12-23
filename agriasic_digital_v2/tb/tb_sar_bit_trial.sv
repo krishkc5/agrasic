@@ -25,6 +25,7 @@ module tb_sar_bit_trial;
   logic sample_req_i = 1'b0;
   logic take_sample_i = 1'b1;
   logic [1:0] channel_i = 2'd0;
+  logic pre_step_i = 1'b0;            // throwaway step before the MSB trial
   logic [7:0] conv_cycles_i = 8'd2;  // regeneration wait per bit trial
 
   logic conv_start_o, sample_done_o, busy_o;
@@ -50,6 +51,7 @@ module tb_sar_bit_trial;
     .abort_i        (1'b0),
     .channel_i      (channel_i),
     .mux_settle_cycles_i (8'd2),
+    .pre_step_i     (pre_step_i),
     .conv_cycles_i  (conv_cycles_i),
     .conv_start_o   (conv_start_o),
     .sample_done_o  (sample_done_o),
@@ -64,7 +66,32 @@ module tb_sar_bit_trial;
   );
 
   // Behavioral comparator: see header note on the convergence argument.
-  assign adc_comp_i = (target_code >= adc_dac_o);
+  // Second comparator model, for the AFE as extracted: it decides two clocks
+  // after conv_start and after each code CHANGE, holds that decision in between,
+  // and its first decision of a conversion reads 2 LSB high (input unsettled).
+  logic afe_model = 1'b0, comp_q = 1'b0, conv_on = 1'b0, first_q = 1'b0;
+  logic [1:0] fire_q = '0;
+  logic [ADC_WIDTH-1:0] dac_q = '0;
+  always_ff @(posedge clk) begin
+    dac_q  <= adc_dac_o;
+    fire_q <= {fire_q[0], conv_start_o || (conv_on && adc_dac_o != dac_q)};
+    if (conv_start_o) begin conv_on <= 1'b1; first_q <= 1'b1; end
+    else if (!adc_enable_o) conv_on <= 1'b0;
+    if (fire_q[1]) begin
+      comp_q  <= int'(target_code) + (first_q ? 2 : 0) >= int'(adc_dac_o);
+      first_q <= 1'b0;
+    end
+  end
+  assign adc_comp_i = afe_model ? comp_q : (target_code >= adc_dac_o);
+
+  task automatic convert(input logic [ADC_WIDTH-1:0] target, output logic [ADC_WIDTH-1:0] got);
+    target_code = target;
+    @(negedge clk) sample_req_i = 1'b1;
+    do @(negedge clk); while (!sample_done_o);
+    got = code_o;
+    sample_req_i = 1'b0;
+    repeat (2) @(negedge clk);
+  endtask
 
   // adc_sample_o (the track-and-hold strobe) must be a single-cycle pulse.
   property p_sample_single_cycle;
@@ -140,6 +167,29 @@ module tb_sar_bit_trial;
     // just faster.
     conv_cycles_i = 8'd0;
     run_one(8'd180, 1'b1, 200);
+
+    begin
+      logic [ADC_WIDTH-1:0] got;
+      int bad;
+      conv_cycles_i = 8'd2;
+      afe_model = 1'b1;
+      convert(8'd126, got);
+      if (got !== 8'd128) begin
+        $error("SAR_PRE_FAIL: the AFE model should turn 126 into 128 without the throwaway step, got %0d", got);
+        errors++;
+      end
+      pre_step_i = 1'b1;
+      for (int m = 0; m < 2; m++) begin
+        afe_model = (m == 0);
+        bad = 0;
+        for (int v = 0; v < 256; v++) begin
+          convert(8'(v), got);
+          if (got !== 8'(v)) bad++;
+        end
+        errors += bad;
+        $display("[TB]   throwaway step, %s comparator: %0d of 256 codes wrong", afe_model ? "AFE-like" : "ideal", bad);
+      end
+    end
 
     if (errors == 0) begin
       $display("SAR_BIT_TRIAL_PASS");

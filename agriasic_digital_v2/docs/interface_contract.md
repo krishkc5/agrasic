@@ -488,7 +488,7 @@ payload; then the payload. Produced by `fw/build.sh` as
 works. The loader waits `BOOT_DELAY_CYCLES` (default 800k = 5 ms) after reset
 for the flash's power-up time.
 
-Registers (data-port / SBA window; the peripheral window is `0x8000_0000..0x8000_004F`):
+Registers (data-port / SBA window; the peripheral window is `0x8000_0000..0x8000_0053`):
 
 | Address | Name | Access | Bits |
 |---|---|---|---|
@@ -528,6 +528,7 @@ that did not fail, and a re-boot takes them back.
 | `0x8000_0044` | `EXT_FRAME` | RW | W: send a 24-bit ADC register frame. R: [23:0] bits received, [30] LINK_ERR (sticky: padding bits not zero), [31] busy |
 | `0x8000_0048` | `EXT_RAW` | R | last sample pair at full resolution, {ADC B, ADC A}, two's complement |
 | `0x8000_004C` | `EXC_TEST` | RW | [7:0] DAC code, [8] hold E1 at that code (multimeter check), [9] keep the sine running with no measurement (scope check) |
+| `0x8000_0050` | `ADC_TRIM` | RW | on-die ADC corrections, reset `0x117`: [2:0] signed half steps added when code bit 3 is set (reset -1), [6:4] the same for bit 4 (reset +1), [8] throwaway step before the MSB trial (reset 1). `0` gives the plain converter |
 
 **Choosing on-die or external parts.** On-die is the default out of reset.
 
@@ -543,6 +544,17 @@ VIN_T connects to the on-die TIA chain's output through 2.5 kohm on the die
 input 2 has no sample-and-hold, so in case 4 the current is captured a fixed
 time after dV (260 ns in the chip-top bench): calibrate the phase per frequency
 against a known resistor. Expect up to half a drive step (11.25 deg) of residual.
+
+**`ADC_TRIM`.** Both corrections come from post-layout simulation of the on-die
+ADC; the external ADC's codes are not touched.
+
+- *Throwaway step:* the AFE fires its comparator on a code change, and the first
+  decision of a conversion comes before the input settles (slow corner: 128 for
+  126). The controller shows code 129 for 2 clocks and then runs the MSB trial,
+  which makes the comparator decide again. Costs 2 clocks per conversion.
+- *Half steps:* the capacitor array's bit 3 is light and bit 4 heavy by about half
+  a step. The accumulators run on doubled codes and the results are halved with
+  rounding, so the result scale does not change.
 
 Writes to these are ignored while a measurement is busy. The accumulators take
 8 bits, so the ADC's 16-bit result is truncated after the digital gain; set the
@@ -574,7 +586,7 @@ off-chip in a test configuration.
 | `afe_mux_sel_o[1:0]` | out | Analog mux: 0 = dV (differential PGA on E2/E3), 1 = return current (TIA on E4). Stable for the whole conversion. |
 | `afe_sample_o` | out | Track-and-hold strobe. Fires ONCE per phase point and freezes **both** channels' S/H simultaneously. Since 2026-12-12 it rises in the **middle** of the target phase state ((N−1)/2 + 1 clocks after the sine code steps; one clock at N = 1), not one clock after the step. |
 | `afe_adc_enable_o` | out | High for the duration of each conversion (comparator bias/power gate). |
-| `afe_adc_dac_o[7:0]` | out | SAR trial code to the ADC's internal DAC. Registered: changes once per trial and is then stable for at least `REG_CONV + 3` clk cycles. |
+| `afe_adc_dac_o[7:0]` | out | SAR trial code to the ADC's internal DAC. Registered: changes once per trial and is then stable for at least `REG_CONV + 3` clk cycles. With `ADC_TRIM[8]` set, the MSB trial is preceded by code 129, shown through the mux wait and 2 cycles after `conv_start`, with its decision ignored. |
 | `afe_adc_comp_i` | in | One comparator decision: 1 = input >= trial code. Timed, unsynchronized — `REG_CONV` must cover regeneration at the worst corner. |
 | `afe_conv_start_o` | out | One-cycle pulse marking the start of each conversion, issued **after** the `mux_settle` wait rather than at request acceptance, so it lands once the mux and S/H have settled onto the ADC input. One per conversion, so two per `afe_sample_o` strobe. |
 | `afe_tia_rf_o[2:0]` | out | TIA feedback resistor: **three switch wires**, bit 0 = a1, bit 1 = a2, bit 2 = a3 (bit order confirmed by analog 2026-11-22). **Three settings**, post-extraction 2026-12-12: `001` = a1, 13.18 kohm / 290.2 MHz; `010` = a2, 30.20 kohm / 32.5 MHz; `100` = a3, 80.35 kohm / 17.6 MHz. `AFE_CTRL` code 3 aliases to `001` (no switch combination is characterised). Bit 2 was a constant 0 from 2026-11-30 to 2026-12-12, while a3 was expected to be removed. **RV32I top only** --- see the note above. |

@@ -287,7 +287,7 @@ module tb_ext_adc;
 
   localparam logic [31:0] R_CTRL = 32'h8000_0000, R_DIV = 32'h8000_000C, R_BOOT = 32'h8000_0024,
                           R_EXT = 32'h8000_0040, R_FRAME = 32'h8000_0044, R_RAW = 32'h8000_0048,
-                          R_EXC = 32'h8000_004C;
+                          R_EXC = 32'h8000_004C, R_TRIM = 32'h8000_0050;
 
   function automatic int ram(int off);
     return int'(dut.u_control_shell.u_mmio.u_dmem.ram_array[off / 4]);
@@ -377,14 +377,24 @@ module tb_ext_adc;
     hread(R_RAW, v);
     check($sformatf("raw readout %08x", v), v == {out_b, out_a});
 
+    hread(R_TRIM, v);
+    check($sformatf("ADC_TRIM reset value %03x", v), v == 32'h117);
+    hwrite(R_TRIM, 32'hFFFF_FFFF);
+    hread(R_TRIM, v);
+    check($sformatf("ADC_TRIM keeps its own bits only (%08x)", v), v == 32'h177);
+    hwrite(R_TRIM, 32'h117);
+
     hwrite(R_DIV, 32'd1000);
     hwrite(R_CTRL, 32'h1);
     hwrite(R_EXT, 32'h0);
     hwrite(R_EXC, 32'h1FF);
+    hwrite(R_TRIM, 32'h0);
     hread(R_EXT, v);
     check($sformatf("registers locked during a run (EXT_ADC %08x)", v), busy && v == 32'h8028_0431);
     hread(R_EXC, v);
     check("EXC_TEST locked during a run", busy && v == 0);
+    hread(R_TRIM, v);
+    check("ADC_TRIM locked during a run", busy && v == 32'h117);
     hwrite(R_CTRL, 32'h2);                     // abort
     #2000;
     check("abort leaves the serial pins idle", !busy && !fsck && !bfail && !dut.ext_busy);

@@ -103,6 +103,12 @@
 //   0x8000_0048  EXT_RAW    R   last point, {ADC B, ADC A}, two's complement
 //   0x8000_004C  EXC_TEST   RW  [7:0] fixed DAC code, [8] hold E1 at that code,
 //                               [9] keep the sine running with no measurement
+//   0x8000_0050  ADC_TRIM   RW  on-die ADC corrections, signed half steps:
+//                               [2:0] added when code bit 3 is set (reset -1),
+//                               [6:4] added when code bit 4 is set (reset +1),
+//                               [8] throwaway step before the MSB trial
+//                               (reset 1). 0 = plain converter. Ignored while
+//                               a measurement is busy.
 //
 // Sleep / wake:
 //   meas_wake_irq_o is the core's wake source: sticky DONE *or* sticky
@@ -192,6 +198,9 @@ module agriasic_rv32i_mmio #(
   output logic        ext_en_o,
   output logic        ext_direct_o,
   output logic        cur_vin_t_o,
+  output logic        adc_pre_step_o,
+  output logic signed [2:0] adc_trim_b3_o,
+  output logic signed [2:0] adc_trim_b4_o,
   output logic [1:0]  ext_gain_o,
   output logic [7:0]  ext_half_o,
   output logic [7:0]  ext_wait_o,
@@ -231,9 +240,10 @@ module agriasic_rv32i_mmio #(
   localparam logic [4:0] REG_EXT_FRAME    = 5'd17;
   localparam logic [4:0] REG_EXT_RAW      = 5'd18;
   localparam logic [4:0] REG_EXC_TEST     = 5'd19;
+  localparam logic [4:0] REG_ADC_TRIM     = 5'd20;
 
   localparam logic [31:0] PERIPH_BASE  = 32'h8000_0000;
-  localparam logic [31:0] PERIPH_BYTES = 32'h0000_0050;   // 20 registers
+  localparam logic [31:0] PERIPH_BYTES = 32'h0000_0054;   // 21 registers
 
   // --------------------------------------------------------------------------
   // Address decode (full)
@@ -423,6 +433,7 @@ module agriasic_rv32i_mmio #(
   // --------------------------------------------------------------------------
   logic [23:0] ext_cfg_q;
   logic [9:0]  exc_test_q;
+  logic [8:0]  adc_trim_q;
 
   assign ext_en_o        = ext_cfg_q[0];
   assign ext_direct_o    = ext_cfg_q[1];
@@ -433,6 +444,9 @@ module agriasic_rv32i_mmio #(
   assign exc_hold_code_o = exc_test_q[7:0];
   assign exc_hold_o      = exc_test_q[8];
   assign exc_free_run_o  = exc_test_q[9];
+  assign adc_trim_b3_o   = adc_trim_q[2:0];
+  assign adc_trim_b4_o   = adc_trim_q[6:4];
+  assign adc_pre_step_o  = adc_trim_q[8];
 
   // Whole-word writes only, which is all firmware, JTAG and the host port do.
   wire ext_wr = periph_wr && (&data_be_i) && !meas_busy_q;
@@ -444,6 +458,7 @@ module agriasic_rv32i_mmio #(
     if (!rst_n) begin
       ext_cfg_q         <= 24'h28_04_00;
       exc_test_q        <= 10'd0;
+      adc_trim_q        <= 9'h117;
       ext_clear_err_o   <= 1'b0;
       ext_frame_start_o <= 1'b0;
       ext_frame_tx_o    <= 24'd0;
@@ -455,6 +470,8 @@ module agriasic_rv32i_mmio #(
           ext_cfg_q <= {data_wdata_i[23:8], 2'd0, data_wdata_i[5:4], 1'b0, data_wdata_i[2:0]};
         if ((periph_reg == REG_EXT_FRAME) && !ext_frame_busy) ext_frame_tx_o <= data_wdata_i[23:0];
         if (periph_reg == REG_EXC_TEST) exc_test_q <= data_wdata_i[9:0];
+        if (periph_reg == REG_ADC_TRIM)
+          adc_trim_q <= {data_wdata_i[8], 1'b0, data_wdata_i[6:4], 1'b0, data_wdata_i[2:0]};
       end
     end
   end
@@ -598,6 +615,7 @@ module agriasic_rv32i_mmio #(
       REG_EXT_FRAME:   periph_rdata = {ext_frame_busy, ext_link_err_i, 6'd0, ext_frame_rx_i};
       REG_EXT_RAW:     periph_rdata = ext_raw_i;
       REG_EXC_TEST:    periph_rdata = {22'd0, exc_test_q};
+      REG_ADC_TRIM:    periph_rdata = {23'd0, adc_trim_q};
       default:       periph_rdata = 32'd0;
     endcase
   end

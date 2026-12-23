@@ -67,6 +67,9 @@ module tb_agriasic_flash_boot;
   // return current (channel 1, TIA on E4). Both are frozen by the single
   // adc_sample_o strobe at the FSM's chosen phase point; the comparator then
   // answers for whichever channel mux_sel selects.
+  // Expected sums include the reset ADC_TRIM (-1/2 step for code bit 3, +1/2
+  // for bit 4) over 4 pairs: 200 -> 199.5, 100, 150.5, 80.5 give dV 398 / 280;
+  // 169.5, 109.5, 139.5, 90 give current 240 / 198.
   logic [ADC_WIDTH-1:0] hold_dv_q, hold_cur_q;
   always_ff @(posedge clk) begin
     if (adc_sample_o) begin
@@ -179,10 +182,10 @@ module tb_agriasic_flash_boot;
     for (int pt = 0; pt < NUM_FREQ_POINTS; pt++)
       check_word({tag, $sformatf("OUT_DIV[%0d]", pt)}, ('h020/4) + pt, 32'(EXP_DIV[pt]));
     for (int pt = 0; pt < NUM_FREQ_POINTS; pt++) begin
-      check_word({tag, $sformatf("OUT_DV_I[%0d]",  pt)}, ('h040/4) + pt, 32'd400);
+      check_word({tag, $sformatf("OUT_DV_I[%0d]",  pt)}, ('h040/4) + pt, 32'd398);
       check_word({tag, $sformatf("OUT_DV_Q[%0d]",  pt)}, ('h060/4) + pt, 32'd280);
       check_word({tag, $sformatf("OUT_CUR_I[%0d]", pt)}, ('h080/4) + pt, 32'd240);
-      check_word({tag, $sformatf("OUT_CUR_Q[%0d]", pt)}, ('h0A0/4) + pt, 32'd200);
+      check_word({tag, $sformatf("OUT_CUR_Q[%0d]", pt)}, ('h0A0/4) + pt, 32'd198);
     end
   endtask
 

@@ -40,6 +40,12 @@
 //   - Drives mux_sel_o from channel_i and waits mux_settle_cycles_i before the
 //     first bit trial, so the analog mux and the selected sample-and-hold have
 //     settled onto the ADC input.
+//   - With pre_step_i high, first shows MSB + 1 LSB for two clocks and ignores
+//     the comparator, then runs the MSB trial. The AFE fires its comparator only
+//     when the code CHANGES, and its first decision of a conversion comes before
+//     the input has settled: at the slow corner that kept bit 7 wrongly (128 for
+//     126), and holding 128 longer does not help because nothing re-fires.
+//     Costs 2 clocks per conversion.
 //   - Runs 8 bit trials MSB first, each gated by conv_cycles_i regeneration
 //     cycles, to build the digitized code entirely from adc_comp_i decisions.
 //   - Drives adc_dac_o straight from a register that changes once per trial
@@ -92,6 +98,7 @@ module sar_controller #(
   input  logic [1:0]           channel_i,       // analog mux select for this conversion
   input  logic [7:0]           conv_cycles_i,
   input  logic [7:0]           mux_settle_cycles_i,
+  input  logic                 pre_step_i,         // throwaway step before the MSB trial
   output logic                 conv_start_o,
   output logic                 sample_done_o,
   output logic                 busy_o,
@@ -125,6 +132,7 @@ module sar_controller #(
   logic [BIT_IDX_W-1:0]       bit_idx_q;
   logic [ADC_WIDTH-1:0]       dac_reg_q;   // decided bits only (0 below/at bit_idx_q until resolved)
   logic [7:0]                 regen_cnt_q;
+  logic                 pre_q;      // throwaway step showing (MSB + 1 LSB)
 
   // Trial mask for the bit currently under test, and the code that would
   // result from EITHER decision -- computed combinationally so the last bit's
@@ -156,6 +164,7 @@ module sar_controller #(
       dac_reg_q     <= '0;
       adc_dac_o     <= '0;
       regen_cnt_q   <= 8'd0;
+      pre_q         <= 1'b0;
       code_o        <= '0;
       overrange_o   <= 1'b0;
       mux_sel_o     <= 2'd0;
@@ -171,6 +180,7 @@ module sar_controller #(
         // they are is harmless -- the next conversion re-drives the mux and
         // re-strobes the hold before trial 1.
         state_q       <= S_IDLE;
+        pre_q         <= 1'b0;
         adc_dac_o     <= dac_reg_q;   // the idle value
         busy_o        <= 1'b0;
         adc_enable_o  <= 1'b0;
@@ -196,7 +206,8 @@ module sar_controller #(
             mux_sel_o    <= channel_i;
             bit_idx_q    <= BIT_IDX_W'(ADC_WIDTH - 1);
             dac_reg_q    <= '0;
-            adc_dac_o    <= MSB_MASK;   // first trial: no bits decided, MSB under test
+            adc_dac_o    <= MSB_MASK | {{(ADC_WIDTH-1){1'b0}}, pre_step_i};  // no bits decided, MSB under test
+            pre_q        <= pre_step_i;
             regen_cnt_q  <= mux_settle_cycles_i;
             state_q      <= S_MUX_WAIT;
           end
@@ -221,12 +232,17 @@ module sar_controller #(
         S_TRIAL_SET: begin
           // adc_dac_o already presents this trial (it was loaded on the edge
           // into this state); this state just loads the regeneration wait.
-          regen_cnt_q <= conv_cycles_i;
+          regen_cnt_q <= pre_q ? 8'd0 : conv_cycles_i;
           state_q     <= S_TRIAL_WAIT;
         end
 
         S_TRIAL_WAIT: begin
-          if (regen_cnt_q == 8'd0) begin
+          if (pre_q) begin
+            // End of the throwaway step: show the MSB trial, decide nothing.
+            pre_q     <= 1'b0;
+            adc_dac_o <= MSB_MASK;
+            state_q   <= S_TRIAL_SET;
+          end else if (regen_cnt_q == 8'd0) begin
             state_q <= S_TRIAL_EVAL;
           end else begin
             regen_cnt_q <= regen_cnt_q - 8'd1;
@@ -266,9 +282,9 @@ module sar_controller #(
   // the code is driven (only a flop in front of the pin), never WHAT it is.
   always_ff @(posedge clk) begin
     if (rst_n)
-      assert (adc_dac_o == ((state_q == S_IDLE) ? dac_reg_q : (dac_reg_q | trial_mask)))
+      assert (adc_dac_o == ((state_q == S_IDLE) ? dac_reg_q : (dac_reg_q | trial_mask | {{(ADC_WIDTH-1){1'b0}}, pre_q})))
         else $error("sar_controller: adc_dac_o 0x%02h, expected trial code 0x%02h (state %0d)",
-                    adc_dac_o, (state_q == S_IDLE) ? dac_reg_q : (dac_reg_q | trial_mask),
+                    adc_dac_o, (state_q == S_IDLE) ? dac_reg_q : (dac_reg_q | trial_mask | {{(ADC_WIDTH-1){1'b0}}, pre_q}),
                     state_q);
   end
 `endif

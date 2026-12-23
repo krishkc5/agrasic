@@ -72,6 +72,9 @@ module tb_agriasic_spi_host;
 
   // Two-channel AFE model, identical to tb_agriasic_rv32i_e2e: distinct targets
   // per channel so a swapped mux would fail rather than pass silently.
+  // Expected sums include the reset ADC_TRIM (-1/2 step for code bit 3, +1/2
+  // for bit 4) over 4 pairs: 200 -> 199.5, 100, 150.5, 80.5 give dV 398 / 280;
+  // 169.5, 109.5, 139.5, 90 give current 240 / 198.
   logic [ADC_WIDTH-1:0] hold_dv_q, hold_cur_q;
   always_ff @(posedge clk) begin
     if (adc_sample_o) begin
@@ -401,7 +404,7 @@ module tb_agriasic_spi_host;
       host_read32(DMEM_BASE + 32'h004, v);
       expect_eq("E: OUT_NUM_POINTS read over SPI", v, 32'(NUM_FREQ_POINTS));
       host_read32(DMEM_BASE + 32'h040, v);
-      expect_eq("E: OUT_DV_I[0] read over SPI", v, 32'd400);
+      expect_eq("E: OUT_DV_I[0] read over SPI", v, 32'd398);
       host_read32(DMEM_BASE + 32'h080, v);
       expect_eq("E: OUT_CUR_I[0] read over SPI", v, 32'd240);
     end
@@ -418,7 +421,7 @@ module tb_agriasic_spi_host;
       expect_burst_ladder();
 
       host_read_burst(DMEM_BASE + 32'h040, NUM_FREQ_POINTS);   // OUT_DV_I[8]
-      expect_burst_all("OUT_DV_I", 32'd400);
+      expect_burst_all("OUT_DV_I", 32'd398);
 
       host_read_burst(DMEM_BASE + 32'h060, NUM_FREQ_POINTS);   // OUT_DV_Q[8]
       expect_burst_all("OUT_DV_Q", 32'd280);
@@ -427,7 +430,7 @@ module tb_agriasic_spi_host;
       expect_burst_all("OUT_CUR_I", 32'd240);
 
       host_read_burst(DMEM_BASE + 32'h0A0, NUM_FREQ_POINTS);   // OUT_CUR_Q[8]
-      expect_burst_all("OUT_CUR_Q", 32'd200);
+      expect_burst_all("OUT_CUR_Q", 32'd198);
 
       // Temperature is not implemented. The sentinel must survive the trip so
       // a host can tell "not implemented" from "zero degrees".

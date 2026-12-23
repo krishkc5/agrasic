@@ -148,6 +148,9 @@ module agriasic_rv32i_control_shell #(
   output logic                 exc_free_run_o,
   output logic                 ext_en_o,
   output logic                 cur_vin_t_o,
+  output logic                 adc_pre_step_o,
+  output logic signed [2:0]    adc_trim_b3_o,
+  output logic signed [2:0]    adc_trim_b4_o,
   output logic [1:0]           ext_gain_o,
   output logic [7:0]           ext_half_o,
   output logic [7:0]           ext_wait_o,
@@ -479,7 +482,7 @@ module agriasic_rv32i_control_shell #(
     .DMEM_BASE    (DMEM_BASE),
     .DMEM_BYTES   (DMEM_BYTES),
     .PERIPH_BASE  (PERIPH_BASE),
-    .PERIPH_BYTES (32'h50),
+    .PERIPH_BYTES (32'h54),
     .DM_BASE      (DM_BASE_ADDR),
     .DM_BYTES     (DM_ADDR_MASK + 1)
   ) u_bus (
@@ -623,6 +626,9 @@ module agriasic_rv32i_control_shell #(
     .ext_en_o            (ext_en_o),
     .ext_direct_o        (ext_direct),
     .cur_vin_t_o         (cur_vin_t_o),
+    .adc_pre_step_o      (adc_pre_step_o),
+    .adc_trim_b3_o       (adc_trim_b3_o),
+    .adc_trim_b4_o       (adc_trim_b4_o),
     .ext_gain_o          (ext_gain_o),
     .ext_half_o          (ext_half_o),
     .ext_wait_o          (ext_wait_o),

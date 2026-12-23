@@ -58,6 +58,11 @@ module agriasic_digital_top #(
   // no sample-and-hold, so the current is captured one conversion after dV: a
   // fixed delay, seen as a phase offset proportional to frequency.
   input  logic                   cur_vin_t_i,
+  // On-die ADC corrections (MMIO ADC_TRIM). Zero on all three gives the plain
+  // converter. The weights are signed half steps added when that bit is set.
+  input  logic                   adc_pre_step_i,
+  input  logic signed [2:0]      adc_trim_b3_i,
+  input  logic signed [2:0]      adc_trim_b4_i,
   output logic                   ext_req_o,
   output logic                   ext_take_o,
   output logic [1:0]             ext_channel_o,
@@ -84,7 +89,6 @@ module agriasic_digital_top #(
   output logic                   overrange_cur_o
 );
 
-  logic [ADC_WIDTH-1:0] sar_code;
   logic                 sar_overrange;
   logic [3:0]           exc_phase_index;
   logic                 exc_period_tick;
@@ -102,7 +106,31 @@ module agriasic_digital_top #(
   assign ext_take_o    = take_sample;
   assign ext_channel_o = channel;
   assign sample_done   = ext_en_i ? ext_done_i      : sar_done;
-  assign sar_code      = ext_en_i ? ext_code_i      : sar_only_code;
+
+  // The capacitor array's bit 3 is light and bit 4 heavy, by about half a step
+  // each after layout. The codes are corrected in half steps, so the FSM runs
+  // on doubled codes with one more accumulator bit and the results are halved
+  // (rounded) on the way out: same scale as before, and exact with no trim.
+  // Largest doubled code 2*255 + 6 = 516; 64 pairs of that fit 17 bits signed.
+  localparam int unsigned HALF_WIDTH = ADC_WIDTH + 2;
+  localparam int unsigned HALF_ACC   = 17;
+  logic [HALF_WIDTH-1:0]      code_x2, sar_code_x2;
+  logic signed [HALF_ACC-1:0] sum_dv_i, sum_dv_q, sum_cur_i, sum_cur_q;
+
+  assign sar_code_x2 = {1'b0, sar_only_code, 1'b0}
+                     + (sar_only_code[3] ? HALF_WIDTH'(adc_trim_b3_i) : '0)
+                     + (sar_only_code[4] ? HALF_WIDTH'(adc_trim_b4_i) : '0);
+  assign code_x2     = ext_en_i ? {1'b0, ext_code_i, 1'b0} : sar_code_x2;
+
+  function automatic logic signed [15:0] halve(input logic signed [HALF_ACC-1:0] x2);
+    logic signed [HALF_ACC-1:0] r;
+    r = (x2 + 17'sd1) >>> 1;
+    return r[15:0];
+  endfunction
+  assign result_dv_i_o  = halve(sum_dv_i);
+  assign result_dv_q_o  = halve(sum_dv_q);
+  assign result_cur_i_o = halve(sum_cur_i);
+  assign result_cur_q_o = halve(sum_cur_q);
   assign sar_overrange = ext_en_i ? ext_overrange_i : sar_only_overrange;
 
   // Excitation controller: free-running divider + phase counter (Rev 4.3
@@ -134,6 +162,7 @@ module agriasic_digital_top #(
     .channel_i           ((cur_vin_t_i && channel == 2'd1) ? 2'd2 : channel),
     .conv_cycles_i       (cfg_conv_cycles_i),
     .mux_settle_cycles_i (cfg_mux_settle_i),
+    .pre_step_i          (adc_pre_step_i),
     .conv_start_o        (afe_conv_start_o),
     .sample_done_o       (sar_done),
     .busy_o              (),  // not consumed: measurement_fsm tracks its own busy state via sample_done_i
@@ -149,7 +178,8 @@ module agriasic_digital_top #(
   // Measurement FSM: watches the free-running phase counter and strobes
   // samples at the assigned phase instants (Rev 4.3 Phase 4).
   measurement_fsm #(
-    .ADC_WIDTH   (ADC_WIDTH)
+    .ADC_WIDTH   (HALF_WIDTH),
+    .ACC_WIDTH   (HALF_ACC)
   ) u_measurement_fsm (
     .clk             (clk),
     .rst_n           (rst_n),
@@ -164,17 +194,17 @@ module agriasic_digital_top #(
     .sar_overrange_i (sar_overrange),
     .overrange_dv_o  (overrange_dv_o),
     .overrange_cur_o (overrange_cur_o),
-    .code_i          (sar_code),
+    .code_i          (code_x2),
     .exc_enable_o    (exc_enable),
     .sample_req_o    (sample_req),
     .take_sample_o   (take_sample),
     .channel_o       (channel),
     .busy_o          (busy_o),
     .done_o          (done_o),
-    .result_dv_i_o   (result_dv_i_o),
-    .result_dv_q_o   (result_dv_q_o),
-    .result_cur_i_o  (result_cur_i_o),
-    .result_cur_q_o  (result_cur_q_o)
+    .result_dv_i_o   (sum_dv_i),
+    .result_dv_q_o   (sum_dv_q),
+    .result_cur_i_o  (sum_cur_i),
+    .result_cur_q_o  (sum_cur_q)
   );
 
 endmodule

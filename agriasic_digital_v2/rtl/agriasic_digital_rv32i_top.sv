@@ -97,6 +97,7 @@ module agriasic_digital_rv32i_top #(
   logic [7:0]  exc_hold_code;
   logic        cur_vin_t;
   logic              adc_pre_step;
+  logic [1:0]        phase_shift;
   logic signed [2:0] adc_trim_b3, adc_trim_b4;
   logic        ext_en, ext_clear_err, ext_frame_start, ext_busy, ext_link_err;
   logic [1:0]  ext_gain, ext_channel;
@@ -144,6 +145,7 @@ module agriasic_digital_rv32i_top #(
     .ext_en_o                (ext_en),
     .cur_vin_t_o             (cur_vin_t),
     .adc_pre_step_o          (adc_pre_step),
+    .phase_shift_o           (phase_shift),
     .adc_trim_b3_o           (adc_trim_b3),
     .adc_trim_b4_o           (adc_trim_b4),
     .ext_gain_o              (ext_gain),
@@ -237,6 +239,7 @@ module agriasic_digital_rv32i_top #(
     .exc_free_run_i      (exc_free_run),
     .cur_vin_t_i         (cur_vin_t),
     .adc_pre_step_i      (adc_pre_step),
+    .phase_shift_i       (phase_shift),
     .adc_trim_b3_i       (adc_trim_b3),
     .adc_trim_b4_i       (adc_trim_b4),
     .ext_en_i            (ext_en),

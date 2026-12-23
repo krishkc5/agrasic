@@ -528,7 +528,7 @@ that did not fail, and a re-boot takes them back.
 | `0x8000_0044` | `EXT_FRAME` | RW | W: send a 24-bit ADC register frame. R: [23:0] bits received, [30] LINK_ERR (sticky: padding bits not zero), [31] busy |
 | `0x8000_0048` | `EXT_RAW` | R | last sample pair at full resolution, {ADC B, ADC A}, two's complement |
 | `0x8000_004C` | `EXC_TEST` | RW | [7:0] DAC code, [8] hold E1 at that code (multimeter check), [9] keep the sine running with no measurement (scope check) |
-| `0x8000_0050` | `ADC_TRIM` | RW | on-die ADC corrections, reset `0x100`: [2:0] signed half steps added when code bit 3 is set (reset 0), [6:4] the same for bit 4 (reset 0), [8] throwaway step before the MSB trial (reset 1). `0` gives the plain converter |
+| `0x8000_0050` | `ADC_TRIM` | RW | on-die ADC corrections, reset `0x100`: [2:0] signed half steps added when code bit 3 is set (reset 0), [6:4] the same for bit 4 (reset 0), [8] throwaway step before the MSB trial (reset 1), [13:12] sampling shift 0..3 (reset 0). `0` gives the plain converter |
 
 **Choosing on-die or external parts.** On-die is the default out of reset.
 
@@ -545,8 +545,8 @@ input 2 has no sample-and-hold, so in case 4 the current is captured a fixed
 time after dV (260 ns in the chip-top bench): calibrate the phase per frequency
 against a known resistor. Expect up to half a drive step (11.25 deg) of residual.
 
-**`ADC_TRIM`.** Both corrections come from post-layout simulation of the on-die
-ADC; the external ADC's codes are not touched.
+**`ADC_TRIM`.** The two corrections come from post-layout simulation of the on-die
+ADC; the external ADC's codes are not touched. The sampling shift applies to both.
 
 - *Throwaway step:* the AFE fires its comparator on a code change, and the first
   decision of a conversion comes before the input settles (slow corner: 128 for
@@ -554,8 +554,15 @@ ADC; the external ADC's codes are not touched.
   which makes the comparator decide again. Costs 2 clocks per conversion.
 - *Half steps:* with the first ADC layout (block r1223), bit 3 is light and bit 4
   heavy by about half a step, which `0x117` corrects. That came from two code wires
-  crossing the capacitor array; they are rerouted since, so both reset to 0. The accumulators run on doubled codes and the results are halved with
-  rounding, so the result scale does not change.
+  crossing the capacitor array; they are rerouted since, so both reset to 0. The
+  accumulators run on doubled codes and the results are halved with rounding, so
+  the result scale does not change.
+- *Sampling shift:* moves all four sampling points 0 to 3 phase states (22.5 deg
+  each) later. dV and the current turn by the same angle, so Z = dV / I does not
+  change, but the converter sees different levels and rounds differently. Measure
+  once per shift and average the four Z values. Average Z, not the raw sums: those
+  turn with the shift. Firmware never writes the register, so set it over SPI or
+  JTAG before each start.
 
 Writes to these are ignored while a measurement is busy. The accumulators take
 8 bits, so the ADC's 16-bit result is truncated after the digital gain; set the

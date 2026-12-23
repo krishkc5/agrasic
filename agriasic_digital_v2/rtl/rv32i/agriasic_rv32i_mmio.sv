@@ -107,8 +107,9 @@
 //                               [2:0] added when code bit 3 is set (reset 0),
 //                               [6:4] added when code bit 4 is set (reset 0),
 //                               [8] throwaway step before the MSB trial
-//                               (reset 1). 0 = plain converter. Ignored while
-//                               a measurement is busy.
+//                               (reset 1), [13:12] sampling points moved 0..3
+//                               phase states later (reset 0). 0 = plain
+//                               converter. Ignored while a measurement is busy.
 //
 // Sleep / wake:
 //   meas_wake_irq_o is the core's wake source: sticky DONE *or* sticky
@@ -199,6 +200,7 @@ module agriasic_rv32i_mmio #(
   output logic        ext_direct_o,
   output logic        cur_vin_t_o,
   output logic        adc_pre_step_o,
+  output logic [1:0]  phase_shift_o,
   output logic signed [2:0] adc_trim_b3_o,
   output logic signed [2:0] adc_trim_b4_o,
   output logic [1:0]  ext_gain_o,
@@ -433,7 +435,7 @@ module agriasic_rv32i_mmio #(
   // --------------------------------------------------------------------------
   logic [23:0] ext_cfg_q;
   logic [9:0]  exc_test_q;
-  logic [8:0]  adc_trim_q;
+  logic [13:0] adc_trim_q;
 
   assign ext_en_o        = ext_cfg_q[0];
   assign ext_direct_o    = ext_cfg_q[1];
@@ -447,6 +449,7 @@ module agriasic_rv32i_mmio #(
   assign adc_trim_b3_o   = adc_trim_q[2:0];
   assign adc_trim_b4_o   = adc_trim_q[6:4];
   assign adc_pre_step_o  = adc_trim_q[8];
+  assign phase_shift_o   = adc_trim_q[13:12];
 
   // Whole-word writes only, which is all firmware, JTAG and the host port do.
   wire ext_wr = periph_wr && (&data_be_i) && !meas_busy_q;
@@ -458,7 +461,7 @@ module agriasic_rv32i_mmio #(
     if (!rst_n) begin
       ext_cfg_q         <= 24'h28_04_00;
       exc_test_q        <= 10'd0;
-      adc_trim_q        <= 9'h100;
+      adc_trim_q        <= 14'h0100;
       ext_clear_err_o   <= 1'b0;
       ext_frame_start_o <= 1'b0;
       ext_frame_tx_o    <= 24'd0;
@@ -471,7 +474,7 @@ module agriasic_rv32i_mmio #(
         if ((periph_reg == REG_EXT_FRAME) && !ext_frame_busy) ext_frame_tx_o <= data_wdata_i[23:0];
         if (periph_reg == REG_EXC_TEST) exc_test_q <= data_wdata_i[9:0];
         if (periph_reg == REG_ADC_TRIM)
-          adc_trim_q <= {data_wdata_i[8], 1'b0, data_wdata_i[6:4], 1'b0, data_wdata_i[2:0]};
+          adc_trim_q <= data_wdata_i[13:0] & 14'h3177;
       end
     end
   end
@@ -615,7 +618,7 @@ module agriasic_rv32i_mmio #(
       REG_EXT_FRAME:   periph_rdata = {ext_frame_busy, ext_link_err_i, 6'd0, ext_frame_rx_i};
       REG_EXT_RAW:     periph_rdata = ext_raw_i;
       REG_EXC_TEST:    periph_rdata = {22'd0, exc_test_q};
-      REG_ADC_TRIM:    periph_rdata = {23'd0, adc_trim_q};
+      REG_ADC_TRIM:    periph_rdata = {18'd0, adc_trim_q};
       default:       periph_rdata = 32'd0;
     endcase
   end

@@ -179,7 +179,7 @@ stage "25. EXTERNAL ADC FALLBACK + E1 DRIVER TESTS (ADS9327 model on the flash p
 stage "26. ON-DIE ADC, EXTERNAL TIA ON VIN_T (on-die TIA dead, host sets EXT_ADC[2], committed firmware; end-to-end impedance)" \
   asic_top_exttia.sh "^=== TIA|  N=|  codes:|^ok  :|^FAIL|TB_ASIC_TOP" 20 "TB_ASIC_TOP: PASS"
 
-stage "27. ON-DIE ADC CORRECTIONS (ADC_TRIM half steps on bits 3 and 4, exact accumulated results up to full scale)" \
+stage "27. ON-DIE ADC CORRECTIONS AND SAMPLING SHIFT (ADC_TRIM: exact accumulated results up to full scale; phase states and Z at all four shifts)" \
   adc_trim.sh "^\[TB\]|ADC_TRIM_" 6 "^ADC_TRIM_PASS"
 
 _hdr "SUMMARY"

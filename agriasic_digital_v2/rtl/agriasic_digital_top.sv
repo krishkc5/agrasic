@@ -61,6 +61,7 @@ module agriasic_digital_top #(
   // On-die ADC corrections (MMIO ADC_TRIM). Zero on all three gives the plain
   // converter. The weights are signed half steps added when that bit is set.
   input  logic                   adc_pre_step_i,
+  input  logic [1:0]             phase_shift_i,    // sampling points moved 0..3 phase states later
   input  logic signed [2:0]      adc_trim_b3_i,
   input  logic signed [2:0]      adc_trim_b4_i,
   output logic                   ext_req_o,
@@ -187,6 +188,7 @@ module agriasic_digital_top #(
     .pair_log2_i     (cfg_pair_log2_i),
     .settle_cycles_i (cfg_settle_cycles_i),
     .phase_index_i   (exc_phase_index),
+    .phase_shift_i   (phase_shift_i),
     .period_tick_i   (exc_period_tick),
     .sample_point_i  (exc_sample_point),
     .sar_done_i      (sample_done),

@@ -83,6 +83,7 @@ module tb_settle_conv_sweep;
     .ext_en_i           (1'b0),
     .cur_vin_t_i        (1'b0),
     .adc_pre_step_i     (1'b0),
+    .phase_shift_i      (2'd0),
     .adc_trim_b3_i      (3'sd0),
     .adc_trim_b4_i      (3'sd0),
     .ext_req_o          (),

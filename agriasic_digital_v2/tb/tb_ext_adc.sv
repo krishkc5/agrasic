@@ -381,7 +381,7 @@ module tb_ext_adc;
     check($sformatf("ADC_TRIM reset value %03x", v), v == 32'h100);
     hwrite(R_TRIM, 32'hFFFF_FFFF);
     hread(R_TRIM, v);
-    check($sformatf("ADC_TRIM keeps its own bits only (%08x)", v), v == 32'h177);
+    check($sformatf("ADC_TRIM keeps its own bits only (%08x)", v), v == 32'h3177);
     hwrite(R_TRIM, 32'h100);
 
     hwrite(R_DIV, 32'd1000);

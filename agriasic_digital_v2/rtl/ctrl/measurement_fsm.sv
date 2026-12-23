@@ -70,6 +70,7 @@ module measurement_fsm #(
   input  logic [3:0]              pair_log2_i,
   input  logic [SETTLE_W-1:0]     settle_cycles_i,  // excitation PERIODS, see header
   input  logic [3:0]              phase_index_i,
+  input  logic [1:0]              phase_shift_i,    // all four points this many states later; stable while busy
   input  logic                    period_tick_i,
   input  logic                    sample_point_i,   // excitation_ctrl: strobe point within the state
   input  logic                    sar_done_i,
@@ -150,14 +151,18 @@ module measurement_fsm #(
 
   assign pair_target = (pair_log2_i >= 4'd6) ? 8'd64 : (8'd1 << pair_log2_i);
 
-  // Target phase for the point being visited.
+  // Target phase for the point being visited. The points are multiples of 4,
+  // so a shift of 0..3 states only fills the two low bits. It turns dV and the
+  // current by the same angle, which cancels in Z = dV / I: averaging Z over
+  // the four shifts averages the converter's rounding at 16 input levels per
+  // period instead of 4.
   logic [3:0] target_phase;
   always_comb begin
     unique case (point_q)
-      PT_0:    target_phase = PHASE_0_DEG;
-      PT_180:  target_phase = PHASE_180_DEG;
-      PT_90:   target_phase = PHASE_90_DEG;
-      default: target_phase = PHASE_270_DEG;
+      PT_0:    target_phase = PHASE_0_DEG   | {2'b00, phase_shift_i};
+      PT_180:  target_phase = PHASE_180_DEG | {2'b00, phase_shift_i};
+      PT_90:   target_phase = PHASE_90_DEG  | {2'b00, phase_shift_i};
+      default: target_phase = PHASE_270_DEG | {2'b00, phase_shift_i};
     endcase
   end
 

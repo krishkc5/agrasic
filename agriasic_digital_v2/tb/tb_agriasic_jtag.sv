@@ -106,9 +106,8 @@ module tb_agriasic_jtag;
   // return current (channel 1, TIA on E4). Both are frozen by the single
   // adc_sample_o strobe at the FSM's chosen phase point; the comparator then
   // answers for whichever channel mux_sel selects.
-  // Expected sums include the reset ADC_TRIM (-1/2 step for code bit 3, +1/2
-  // for bit 4) over 4 pairs: 200 -> 199.5, 100, 150.5, 80.5 give dV 398 / 280;
-  // 169.5, 109.5, 139.5, 90 give current 240 / 198.
+  // Expected sums over 4 pairs (reset ADC_TRIM adds nothing): 200, 100, 150, 80
+  // give dV 400 / 280; 170, 110, 140, 90 give current 240 / 200.
   logic [ADC_WIDTH-1:0] hold_dv_q, hold_cur_q;
   always_ff @(posedge clk) begin
     if (adc_sample_o) begin
@@ -433,13 +432,13 @@ module tb_agriasic_jtag;
     // Word indices into the relaid map: OUT_COUNT is word 0, OUT_DV_I starts at
     // word 16 (0x040) and OUT_DV_Q at word 24 (0x060), 8 words apart.
     expect_eq("OUT_COUNT (hier)", dut.u_control_shell.u_mmio.u_dmem.ram_array[32'd0],       32'd2);
-    expect_eq("OUT_DV_I[2] (hier)", dut.u_control_shell.u_mmio.u_dmem.ram_array[32'd16 + 2], 32'd398);
+    expect_eq("OUT_DV_I[2] (hier)", dut.u_control_shell.u_mmio.u_dmem.ram_array[32'd16 + 2], 32'd400);
     expect_eq("OUT_DV_Q[2] (hier)", dut.u_control_shell.u_mmio.u_dmem.ram_array[32'd24 + 2], 32'd280);
     // ... and through the debugger, at the flat-map addresses.
     sba_read32(DMEM_BASE + 32'h000, v, sberr); expect_eq("OUT_COUNT (SBA)", v, 32'd2);
     sba_read32(DMEM_BASE + 32'h004, v, sberr);
     expect_eq("OUT_NUM_POINTS (SBA)", v, 32'(NUM_FREQ_POINTS));
-    sba_read32(DMEM_BASE + 32'h048, v, sberr); expect_eq("OUT_I[2] (SBA)", v, 32'd398);
+    sba_read32(DMEM_BASE + 32'h048, v, sberr); expect_eq("OUT_I[2] (SBA)", v, 32'd400);
     sba_read32(DMEM_BASE + 32'h068, v, sberr); expect_eq("OUT_Q[2] (SBA)", v, 32'd280);
     sba_read32(DMEM_BASE + 32'h008, v, sberr); expect_eq("OUT_TEMP (SBA)", v, 32'hFFFF_FFFF);
 

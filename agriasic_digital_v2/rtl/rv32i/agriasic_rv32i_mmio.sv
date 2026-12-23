@@ -104,8 +104,8 @@
 //   0x8000_004C  EXC_TEST   RW  [7:0] fixed DAC code, [8] hold E1 at that code,
 //                               [9] keep the sine running with no measurement
 //   0x8000_0050  ADC_TRIM   RW  on-die ADC corrections, signed half steps:
-//                               [2:0] added when code bit 3 is set (reset -1),
-//                               [6:4] added when code bit 4 is set (reset +1),
+//                               [2:0] added when code bit 3 is set (reset 0),
+//                               [6:4] added when code bit 4 is set (reset 0),
 //                               [8] throwaway step before the MSB trial
 //                               (reset 1). 0 = plain converter. Ignored while
 //                               a measurement is busy.
@@ -458,7 +458,7 @@ module agriasic_rv32i_mmio #(
     if (!rst_n) begin
       ext_cfg_q         <= 24'h28_04_00;
       exc_test_q        <= 10'd0;
-      adc_trim_q        <= 9'h117;
+      adc_trim_q        <= 9'h100;
       ext_clear_err_o   <= 1'b0;
       ext_frame_start_o <= 1'b0;
       ext_frame_tx_o    <= 24'd0;

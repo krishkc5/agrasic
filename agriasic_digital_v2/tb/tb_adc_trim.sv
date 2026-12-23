@@ -80,7 +80,7 @@ module tb_adc_trim;
     for (int k = 0; k < 60; k++) begin
       pair_log2 = 4'(k % 4); pre = $urandom_range(1);
       t3 = 3'($urandom); t4 = 3'($urandom);
-      if (k < 12) begin t3 = -3'sd1; t4 = 3'sd1; end  // reset values
+      if (k < 12) begin t3 = -3'sd1; t4 = 3'sd1; end  // -1/2 step on bit 3, +1/2 on bit 4
       foreach (tgt[i, j]) tgt[i][j] = 8'($urandom);
       run($sformatf("random %0d (b3 %0d, b4 %0d, pairs %0d)", k, t3, t4, 1 << pair_log2));
     end

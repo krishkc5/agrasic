@@ -378,11 +378,11 @@ module tb_ext_adc;
     check($sformatf("raw readout %08x", v), v == {out_b, out_a});
 
     hread(R_TRIM, v);
-    check($sformatf("ADC_TRIM reset value %03x", v), v == 32'h117);
+    check($sformatf("ADC_TRIM reset value %03x", v), v == 32'h100);
     hwrite(R_TRIM, 32'hFFFF_FFFF);
     hread(R_TRIM, v);
     check($sformatf("ADC_TRIM keeps its own bits only (%08x)", v), v == 32'h177);
-    hwrite(R_TRIM, 32'h117);
+    hwrite(R_TRIM, 32'h100);
 
     hwrite(R_DIV, 32'd1000);
     hwrite(R_CTRL, 32'h1);
@@ -394,7 +394,7 @@ module tb_ext_adc;
     hread(R_EXC, v);
     check("EXC_TEST locked during a run", busy && v == 0);
     hread(R_TRIM, v);
-    check("ADC_TRIM locked during a run", busy && v == 32'h117);
+    check("ADC_TRIM locked during a run", busy && v == 32'h100);
     hwrite(R_CTRL, 32'h2);                     // abort
     #2000;
     check("abort leaves the serial pins idle", !busy && !fsck && !bfail && !dut.ext_busy);

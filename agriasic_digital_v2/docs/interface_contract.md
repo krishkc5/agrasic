@@ -528,7 +528,7 @@ that did not fail, and a re-boot takes them back.
 | `0x8000_0044` | `EXT_FRAME` | RW | W: send a 24-bit ADC register frame. R: [23:0] bits received, [30] LINK_ERR (sticky: padding bits not zero), [31] busy |
 | `0x8000_0048` | `EXT_RAW` | R | last sample pair at full resolution, {ADC B, ADC A}, two's complement |
 | `0x8000_004C` | `EXC_TEST` | RW | [7:0] DAC code, [8] hold E1 at that code (multimeter check), [9] keep the sine running with no measurement (scope check) |
-| `0x8000_0050` | `ADC_TRIM` | RW | on-die ADC corrections, reset `0x117`: [2:0] signed half steps added when code bit 3 is set (reset -1), [6:4] the same for bit 4 (reset +1), [8] throwaway step before the MSB trial (reset 1). `0` gives the plain converter |
+| `0x8000_0050` | `ADC_TRIM` | RW | on-die ADC corrections, reset `0x100`: [2:0] signed half steps added when code bit 3 is set (reset 0), [6:4] the same for bit 4 (reset 0), [8] throwaway step before the MSB trial (reset 1). `0` gives the plain converter |
 
 **Choosing on-die or external parts.** On-die is the default out of reset.
 
@@ -552,8 +552,9 @@ ADC; the external ADC's codes are not touched.
   decision of a conversion comes before the input settles (slow corner: 128 for
   126). The controller shows code 129 for 2 clocks and then runs the MSB trial,
   which makes the comparator decide again. Costs 2 clocks per conversion.
-- *Half steps:* the capacitor array's bit 3 is light and bit 4 heavy by about half
-  a step. The accumulators run on doubled codes and the results are halved with
+- *Half steps:* with the first ADC layout (block r1223), bit 3 is light and bit 4
+  heavy by about half a step, which `0x117` corrects. That came from two code wires
+  crossing the capacitor array; they are rerouted since, so both reset to 0. The accumulators run on doubled codes and the results are halved with
   rounding, so the result scale does not change.
 
 Writes to these are ignored while a measurement is busy. The accumulators take

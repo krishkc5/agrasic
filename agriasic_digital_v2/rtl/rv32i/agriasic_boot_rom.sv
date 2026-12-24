@@ -6,8 +6,8 @@
 //   these words into the IMEM SRAM at reset and releases the core.
 //
 //   GENERATED FILE -- do not edit by hand.
-//     source : fw/golden/agriasic_fw_golden.hex (148 words, 592 bytes)
-//     sha256 : 2e4dedb7d6b859a88726dd706f2dede7a89722f21a2217973e26aa74ce24cb61
+//     source : fw/golden/agriasic_fw_golden.hex (152 words, 608 bytes)
+//     sha256 : 24b6e836320d9adad0c675679092ff13bde23410db40752a14be842eacb7fc14
 //     regen  : python3 fw/gen_boot_rom.py
 //
 // Why a table and not a memory array:
@@ -30,7 +30,7 @@ module agriasic_boot_rom #(
   parameter int unsigned NUM_WORDS  = 256,
   // What the instantiator believes the image length is. Checked below against
   // the table actually generated into this file.
-  parameter int unsigned USED_WORDS = 148
+  parameter int unsigned USED_WORDS = 152
 ) (
   input  logic [31:0] addr_i,   // byte address; [1:0] ignored (4B aligned)
   output logic [31:0] data_o
@@ -43,7 +43,7 @@ module agriasic_boot_rom #(
   // The shell carries its own ROM_USED_WORDS; if the two ever drift, the copier
   // would load a truncated or over-long image and the chip would silently run
   // something that is not the golden image. Fail loudly instead.
-  localparam int unsigned GENERATED_USED_WORDS = 148;
+  localparam int unsigned GENERATED_USED_WORDS = 152;
 
 `ifndef SYNTHESIS
   initial
@@ -112,98 +112,102 @@ module agriasic_boot_rom #(
       8'd53: data_o = 32'hC3980820;
       8'd54: data_o = 32'hC3D84709;
       8'd55: data_o = 32'h800007B7;
-      8'd56: data_o = 32'h0E37C798;
+      8'd56: data_o = 32'h0637C798;
       8'd57: data_o = 32'h07B78000;
-      8'd58: data_o = 32'h47098000;
-      8'd59: data_o = 32'h0E13CB98;
-      8'd60: data_o = 32'h079303CE;
-      8'd61: data_o = 32'h66C12000;
-      8'd62: data_o = 32'h80000EB7;
-      8'd63: data_o = 32'h80000637;
-      8'd64: data_o = 32'h80000F37;
-      8'd65: data_o = 32'h80000FB7;
-      8'd66: data_o = 32'h800002B7;
-      8'd67: data_o = 32'h800003B7;
-      8'd68: data_o = 32'h64896441;
-      8'd69: data_o = 32'h00FE2023;
-      8'd70: data_o = 32'h86934701;
-      8'd71: data_o = 32'h47850206;
-      8'd72: data_o = 32'h45890EB1;
-      8'd73: data_o = 32'h06514905;
-      8'd74: data_o = 32'h0FF10F61;
-      8'd75: data_o = 32'h03428293;
-      8'd76: data_o = 32'h03838393;
-      8'd77: data_o = 32'h4A21147D;
-      8'd78: data_o = 32'h4B114A8D;
-      8'd79: data_o = 32'h84934B95;
-      8'd80: data_o = 32'hA0237104;
-      8'd81: data_o = 32'h498900FE;
-      8'd82: data_o = 32'h48014501;
-      8'd83: data_o = 32'h43014881;
-      8'd84: data_o = 32'h80000C37;
-      8'd85: data_o = 32'h20234C85;
-      8'd86: data_o = 32'h0073019C;
-      8'd87: data_o = 32'h2C031050;
-      8'd88: data_o = 32'h7C130006;
-      8'd89: data_o = 32'h1CE3001C;
-      8'd90: data_o = 32'h2C03FE0C;
-      8'd91: data_o = 32'h7C130006;
-      8'd92: data_o = 32'h1463100C;
-      8'd93: data_o = 32'h2D830A0C;
-      8'd94: data_o = 32'hAD03000F;
-      8'd95: data_o = 32'hAC83000F;
-      8'd96: data_o = 32'hAC030002;
-      8'd97: data_o = 32'h936E0003;
-      8'd98: data_o = 32'h986698EA;
-      8'd99: data_o = 32'h94639562;
-      8'd100: data_o = 32'h43330929;
-      8'd101: data_o = 32'hC29C02B3;
-      8'd102: data_o = 32'h000E2C03;
-      8'd103: data_o = 32'h00062983;
-      8'd104: data_o = 32'h00030CB7;
-      8'd105: data_o = 32'h008C7C33;
-      8'd106: data_o = 32'hF9B309BA;
-      8'd107: data_o = 32'h87930199;
-      8'd108: data_o = 32'hE9B30A06;
-      8'd109: data_o = 32'hA0230189;
-      8'd110: data_o = 32'h87930137;
-      8'd111: data_o = 32'h07050806;
-      8'd112: data_o = 32'h02B8C8B3;
-      8'd113: data_o = 32'h0266A023;
-      8'd114: data_o = 32'h02B84833;
-      8'd115: data_o = 32'h0516A023;
-      8'd116: data_o = 32'h02B54533;
-      8'd117: data_o = 32'h0706A023;
-      8'd118: data_o = 32'h0063C388;
-      8'd119: data_o = 32'h47A90547;
-      8'd120: data_o = 32'h03270963;
-      8'd121: data_o = 32'h02000793;
-      8'd122: data_o = 32'h02B70563;
-      8'd123: data_o = 32'h06400793;
-      8'd124: data_o = 32'h03570163;
-      8'd125: data_o = 32'h13C00793;
-      8'd126: data_o = 32'h01670D63;
-      8'd127: data_o = 32'h3E800793;
-      8'd128: data_o = 32'h01770963;
-      8'd129: data_o = 32'h45196785;
-      8'd130: data_o = 32'hC5A78793;
-      8'd131: data_o = 32'h00A70363;
-      8'd132: data_o = 32'h069187A6;
-      8'd133: data_o = 32'h4985B73D;
-      8'd134: data_o = 32'h67C1BF25;
-      8'd135: data_o = 32'hC79456FD;
-      8'd136: data_o = 32'h468967C1;
-      8'd137: data_o = 32'h5432C394;
-      8'd138: data_o = 32'h07B7C3D8;
-      8'd139: data_o = 32'h07138000;
-      8'd140: data_o = 32'hC3980800;
-      8'd141: data_o = 32'h591254A2;
-      8'd142: data_o = 32'h4A725982;
-      8'd143: data_o = 32'h4B524AE2;
-      8'd144: data_o = 32'h4C324BC2;
-      8'd145: data_o = 32'h4D124CA2;
-      8'd146: data_o = 32'h45014D82;
-      8'd147: data_o = 32'h80826145;
+      8'd58: data_o = 32'hCB988000;
+      8'd59: data_o = 32'h47850631;
+      8'd60: data_o = 32'h0EB766C1;
+      8'd61: data_o = 32'h05B78000;
+      8'd62: data_o = 32'h0FB78000;
+      8'd63: data_o = 32'h02B78000;
+      8'd64: data_o = 32'h03B78000;
+      8'd65: data_o = 32'h04378000;
+      8'd66: data_o = 32'h64C18000;
+      8'd67: data_o = 32'hC21C6F09;
+      8'd68: data_o = 32'h02068693;
+      8'd69: data_o = 32'h08134701;
+      8'd70: data_o = 32'h8E932000;
+      8'd71: data_o = 32'h450903CE;
+      8'd72: data_o = 32'h05D14905;
+      8'd73: data_o = 32'h02F10FE1;
+      8'd74: data_o = 32'h03438393;
+      8'd75: data_o = 32'h03840413;
+      8'd76: data_o = 32'h00030A37;
+      8'd77: data_o = 32'h4AA114FD;
+      8'd78: data_o = 32'h4B914B0D;
+      8'd79: data_o = 32'h710F0F13;
+      8'd80: data_o = 32'h010EA023;
+      8'd81: data_o = 32'h48014989;
+      8'd82: data_o = 32'h43014881;
+      8'd83: data_o = 32'h0C374E01;
+      8'd84: data_o = 32'h4C858000;
+      8'd85: data_o = 32'h019C2023;
+      8'd86: data_o = 32'h10500073;
+      8'd87: data_o = 32'h0005AC03;
+      8'd88: data_o = 32'h001C7C13;
+      8'd89: data_o = 32'hFE0C1CE3;
+      8'd90: data_o = 32'h0005AC03;
+      8'd91: data_o = 32'h100C7C13;
+      8'd92: data_o = 32'h0A0C1C63;
+      8'd93: data_o = 32'h000FAD83;
+      8'd94: data_o = 32'h0002AD03;
+      8'd95: data_o = 32'h0003AC83;
+      8'd96: data_o = 32'h00042C03;
+      8'd97: data_o = 32'h936A9E6E;
+      8'd98: data_o = 32'h986298E6;
+      8'd99: data_o = 32'h09299C63;
+      8'd100: data_o = 32'h02AE4E33;
+      8'd101: data_o = 32'hAC03C29C;
+      8'd102: data_o = 32'h419C000E;
+      8'd103: data_o = 32'h7C330705;
+      8'd104: data_o = 32'h07BA009C;
+      8'd105: data_o = 32'h0147F7B3;
+      8'd106: data_o = 32'h0187E7B3;
+      8'd107: data_o = 32'h0AF6A023;
+      8'd108: data_o = 32'h08068793;
+      8'd109: data_o = 32'h02A34333;
+      8'd110: data_o = 32'h03C6A023;
+      8'd111: data_o = 32'h02A8C8B3;
+      8'd112: data_o = 32'h0466A023;
+      8'd113: data_o = 32'h02A84833;
+      8'd114: data_o = 32'h0716A023;
+      8'd115: data_o = 32'h0107A023;
+      8'd116: data_o = 32'h05570C63;
+      8'd117: data_o = 32'h01271463;
+      8'd118: data_o = 32'hA00547A9;
+      8'd119: data_o = 32'h04A70163;
+      8'd120: data_o = 32'h03670C63;
+      8'd121: data_o = 32'h03770763;
+      8'd122: data_o = 32'h01634795;
+      8'd123: data_o = 32'h479902F7;
+      8'd124: data_o = 32'h00F71763;
+      8'd125: data_o = 32'h87936785;
+      8'd126: data_o = 32'hC21CC5A7;
+      8'd127: data_o = 32'h2023A021;
+      8'd128: data_o = 32'h87FA01E6;
+      8'd129: data_o = 32'h08130691;
+      8'd130: data_o = 32'hBF1D2100;
+      8'd131: data_o = 32'h3E800793;
+      8'd132: data_o = 32'h0793B7ED;
+      8'd133: data_o = 32'hB7D513C0;
+      8'd134: data_o = 32'h06400793;
+      8'd135: data_o = 32'h0793BFF9;
+      8'd136: data_o = 32'hBFE10200;
+      8'd137: data_o = 32'hB7254985;
+      8'd138: data_o = 32'h56FD67C1;
+      8'd139: data_o = 32'h67C1C794;
+      8'd140: data_o = 32'hC3944689;
+      8'd141: data_o = 32'hC3D85432;
+      8'd142: data_o = 32'h800007B7;
+      8'd143: data_o = 32'h08000713;
+      8'd144: data_o = 32'h54A2C398;
+      8'd145: data_o = 32'h59825912;
+      8'd146: data_o = 32'h4AE24A72;
+      8'd147: data_o = 32'h4BC24B52;
+      8'd148: data_o = 32'h4CA24C32;
+      8'd149: data_o = 32'h4D824D12;
+      8'd150: data_o = 32'h61454501;
+      8'd151: data_o = 32'h00008082;
       default: data_o = 32'h0000_0013;   // RV32 NOP
     endcase
   end

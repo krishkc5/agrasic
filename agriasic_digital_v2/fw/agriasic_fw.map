@@ -2,10 +2,10 @@
 Discarded input sections
 
  .riscv.attributes
-                0x00000000       0x3a /tmp/ccpyIE9N.o
- .comment       0x00000000       0x23 /tmp/ccWKvxC2.o
+                0x00000000       0x3a /tmp/ccLtvxOA.o
+ .comment       0x00000000       0x23 /tmp/ccGEq8Xe.o
  .riscv.attributes
-                0x00000000       0x3c /tmp/ccWKvxC2.o
+                0x00000000       0x3c /tmp/ccGEq8Xe.o
 
 Memory Configuration
 
@@ -16,42 +16,42 @@ RAM              0x00010000         0x00000180
 
 Linker script and memory map
 
-LOAD /tmp/ccpyIE9N.o
-LOAD /tmp/ccWKvxC2.o
+LOAD /tmp/ccLtvxOA.o
+LOAD /tmp/ccGEq8Xe.o
                 0x00010180                        _stack_top = (ORIGIN (RAM) + LENGTH (RAM))
 
-.text           0x00000000      0x24e
+.text           0x00000000      0x25e
  *(.vectors)
- .vectors       0x00000000       0x80 /tmp/ccpyIE9N.o
+ .vectors       0x00000000       0x80 /tmp/ccLtvxOA.o
                 0x00000000                _vectors
                 0x00000080                        . = 0x80
  *(.start*)
- .start         0x00000080       0x34 /tmp/ccpyIE9N.o
+ .start         0x00000080       0x34 /tmp/ccLtvxOA.o
                 0x00000080                _start
                 0x000000a2                trap_handler
  *(.text*)
- .text          0x000000b4        0x0 /tmp/ccpyIE9N.o
- .text          0x000000b4        0x0 /tmp/ccWKvxC2.o
- .text.startup  0x000000b4      0x19a /tmp/ccWKvxC2.o
+ .text          0x000000b4        0x0 /tmp/ccLtvxOA.o
+ .text          0x000000b4        0x0 /tmp/ccGEq8Xe.o
+ .text.startup  0x000000b4      0x1aa /tmp/ccGEq8Xe.o
                 0x000000b4                main
 
-.rela.dyn       0x00000250        0x0
- .rela.start    0x00000250        0x0 /tmp/ccpyIE9N.o
+.rela.dyn       0x00000260        0x0
+ .rela.start    0x00000260        0x0 /tmp/ccLtvxOA.o
 
 .rodata
  *(.rodata*)
  *(.srodata*)
 
-.data           0x0000024e        0x0
+.data           0x0000025e        0x0
  *(.data*)
- .data          0x0000024e        0x0 /tmp/ccpyIE9N.o
- .data          0x0000024e        0x0 /tmp/ccWKvxC2.o
+ .data          0x0000025e        0x0 /tmp/ccLtvxOA.o
+ .data          0x0000025e        0x0 /tmp/ccGEq8Xe.o
  *(.sdata*)
 
-.bss            0x0000024e        0x0
+.bss            0x0000025e        0x0
  *(.bss*)
- .bss           0x0000024e        0x0 /tmp/ccpyIE9N.o
- .bss           0x0000024e        0x0 /tmp/ccWKvxC2.o
+ .bss           0x0000025e        0x0 /tmp/ccLtvxOA.o
+ .bss           0x0000025e        0x0 /tmp/ccGEq8Xe.o
  *(.sbss*)
 
 /DISCARD/
@@ -68,9 +68,9 @@ OUTPUT(agriasic_fw.elf elf32-littleriscv)
 Cross Reference Table
 
 Symbol                                            File
-_stack_top                                        /tmp/ccpyIE9N.o
-_start                                            /tmp/ccpyIE9N.o
-_vectors                                          /tmp/ccpyIE9N.o
-main                                              /tmp/ccWKvxC2.o
-                                                  /tmp/ccpyIE9N.o
-trap_handler                                      /tmp/ccpyIE9N.o
+_stack_top                                        /tmp/ccLtvxOA.o
+_start                                            /tmp/ccLtvxOA.o
+_vectors                                          /tmp/ccLtvxOA.o
+main                                              /tmp/ccGEq8Xe.o
+                                                  /tmp/ccLtvxOA.o
+trap_handler                                      /tmp/ccLtvxOA.o

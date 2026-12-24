@@ -90,6 +90,17 @@
 #error "AGRIASIC_FW_TIA_CODE is a 2-bit field; anything wider spills into the amplitude bits"
 #endif
 
+/* Sine drive for every sweep point below 10 MHz: 0 = full, 1 = 1/2, 2 = 1/4,
+   3 = 1/8. The extracted voltage channel has about 3.4x more gain at 1 MHz
+   and below than at 10 MHz: at full drive it saturates there (impedance reads
+   20 to 25 % low), and not always far enough to set the overrange flag. */
+#ifndef AGRIASIC_FW_LF_AMPL
+#define AGRIASIC_FW_LF_AMPL 1
+#endif
+#if AGRIASIC_FW_LF_AMPL < 0 || AGRIASIC_FW_LF_AMPL > 3
+#error "AGRIASIC_FW_LF_AMPL is a 2-bit field"
+#endif
+
 /* External-ADC build: -DAGRIASIC_FW_EXT_ADC=1. For a board where the on-die
    converter or sense amplifiers do not work and a TI ADS9327 (or ADS9326) on
    the flash pins replaces them; see "External ADC fallback" in
@@ -278,6 +289,12 @@ static int run_sweep_point(int divider_n, struct iq_pair *out)
 
     REG_DIVIDER = divider_n;
 
+    /* 2 cycles of mux/S-H settling, TIA gain AGRIASIC_FW_TIA_CODE (a1 unless
+       overridden), full sine drive at 10 MHz and AGRIASIC_FW_LF_AMPL below. */
+    REG_AFE_CTRL = (2 << 8) |
+                   ((divider_n == 1 ? 0 : AGRIASIC_FW_LF_AMPL) << 4) |
+                   (AGRIASIC_FW_TIA_CODE << 2);
+
     for (i = 0; i < NUM_MEASUREMENTS; i++) {
         struct iq_pair s;
         if (!run_one_measurement(&s)) {
@@ -431,12 +448,7 @@ int main(void)
                             1 is too short for the extracted AFE at the slow
                             corner; 3 no longer fits the sample-pair spacing */
 
-    /* Rev 5 analog front end: TIA gain AGRIASIC_FW_TIA_CODE (a1, the lower
-       transimpedance, unless overridden), full sine amplitude, 2 cycles of
-       mux/S-H settling. At the default these are the bring-up values the
-       bridge already resets to; written explicitly so the firmware's
-       assumption is visible rather than inherited. */
-    REG_AFE_CTRL  = (2 << 8) | (0 << 4) | (AGRIASIC_FW_TIA_CODE << 2) | 0;
+    /* AFE_CTRL is written per sweep point, in run_sweep_point(). */
 
     /* Sweep the frequency points, stopping early if a host abort cuts a run
        short. Stopping rather than continuing is deliberate: an abort is a

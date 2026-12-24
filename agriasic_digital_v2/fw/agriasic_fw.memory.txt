@@ -1,7 +1,7 @@
 ELF allocated-memory report: agriasic_fw.elf
-.text: 590 bytes, VMA 0x00000000..0x0000024D, alignment 2
-Allocated section sum: 590 bytes
-Highest occupied byte: 0x0000024D
-Next address (exclusive end): 0x0000024E
-Required address span from origin 0x00000000: 590 bytes (includes gaps)
+.text: 606 bytes, VMA 0x00000000..0x0000025D, alignment 2
+Allocated section sum: 606 bytes
+Highest occupied byte: 0x0000025D
+Next address (exclusive end): 0x0000025E
+Required address span from origin 0x00000000: 606 bytes (includes gaps)
 This linker describes IMEM only. Absolute result buffers, stack and heap are not allocated sections.

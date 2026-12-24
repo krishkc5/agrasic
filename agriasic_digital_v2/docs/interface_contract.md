@@ -426,7 +426,7 @@ the order `sweep_divider()` produces them (10 MHz first, 1 kHz last).
 | `0x060` | `OUT_DV_Q[8]` | 8 | dV quadrature average |
 | `0x080` | `OUT_CUR_I[8]` | 8 | current in-phase average |
 | `0x0A0` | `OUT_CUR_Q[8]` | 8 | current quadrature average |
-| `0x0C0` | `OUT_AFE[8]` | 8 | `AFE_CTRL` value and overrange flags per point |
+| `0x0C0` | `OUT_AFE[8]` | 8 | `AFE_CTRL` value and overrange flags per point. The firmware drives the sine at full amplitude at 10 MHz and at half (`[5:4]` = 1) at every lower point; dV/I is a ratio, so no rescaling is needed |
 | `0x0E0` | — | 28 | guard, then the stack grows down from `0x180` |
 
 Read `OUT_NUM_POINTS` first and trust only that many entries of each array: an

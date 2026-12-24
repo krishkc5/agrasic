@@ -156,6 +156,7 @@ endmodule
     # module standalone. It drifted to 148 that way; keep it in step too.
     for rel in ("rtl/agriasic_rv32i_control_shell.sv",
                 "rtl/agriasic_digital_rv32i_top.sv",
+                "rtl/agriasic_asic_top.sv",
                 "rtl/rv32i/agriasic_spi_boot.sv"):
         path = HERE.parent / rel
         text = path.read_text(encoding="utf-8")

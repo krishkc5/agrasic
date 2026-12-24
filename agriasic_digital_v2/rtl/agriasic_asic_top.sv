@@ -36,7 +36,7 @@ module agriasic_asic_top #(
   parameter bit          IMEM_PRELOADED    = 1'b0,
   parameter              IMEM_INIT_FILE    = "agriasic_fw.hex",
   parameter int unsigned ROM_WORDS         = 256,
-  parameter int unsigned ROM_USED_WORDS    = 148,
+  parameter int unsigned ROM_USED_WORDS    = 152,
   // Forwarded to the AFE behavioural model; ignored by the .lib view.
   parameter string       AFE_SH_STROBE_MODE      = "FREEZE_ON_RISE",
   parameter string       AFE_COMP_INVALID_POLICY = "HOLD"

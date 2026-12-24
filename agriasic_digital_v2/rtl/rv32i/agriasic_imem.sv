@@ -115,7 +115,7 @@ module agriasic_imem #(
     //
     // NOTE this is a SIMULATION fix only, and it does not imply a silicon hole.
     // On the die these cells power up undefined and the boot copier writes
-    // only ROM_USED_WORDS (148) of the 256 words, so words 148..255 hold
+    // only ROM_USED_WORDS (152) of the 256 words, so words 152..255 hold
     // garbage and the prefetcher still peeks at two of them -- but garbage in
     // hardware is a DEFINITE bit pattern, not X. aligned_is_compressed and
     // pop_fifo therefore resolve to real values, the branch flush discards the
@@ -296,7 +296,7 @@ module agriasic_imem #(
     //
     // NOTE this is a SIMULATION fix only, and it does not imply a silicon hole.
     // On the die these cells power up undefined and the boot copier writes
-    // only ROM_USED_WORDS (148) of the 256 words, so words 148..255 hold
+    // only ROM_USED_WORDS (152) of the 256 words, so words 152..255 hold
     // garbage and the prefetcher still peeks at two of them -- but garbage in
     // hardware is a DEFINITE bit pattern, not X. aligned_is_compressed and
     // pop_fifo therefore resolve to real values, the branch flush discards the

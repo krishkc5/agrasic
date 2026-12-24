@@ -428,6 +428,7 @@ module tb_ext_adc;
     hwrite(R_EXC, 32'h1C3);
     check($sformatf("E1 held at %0d", sine_code), sine_code == 8'hC3);
     #20000 check("still held", sine_code == 8'hC3);
+    hwrite(32'h8000_003C, 32'h0000_0200);     // AFE_CTRL full drive: the sweep leaves it at half
     hwrite(R_EXC, 32'h200);
     begin
       automatic int lo = 255, hi = 0, crossings = 0;

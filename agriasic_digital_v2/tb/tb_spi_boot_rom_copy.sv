@@ -26,7 +26,7 @@ module tb_spi_boot_rom_copy #(
   parameter int unsigned STALL_PCT         = 40
 );
   localparam int unsigned ROM_WORDS = 256;
-  localparam int unsigned USED      = 148;   // must match agriasic_boot_rom
+  localparam int unsigned USED      = 152;   // must match agriasic_boot_rom
   localparam logic [3:0]  S_DONE    = 4'd7;
   localparam logic [3:0]  S_FAIL    = 4'd8;
 
